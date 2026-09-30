@@ -1,12 +1,12 @@
 # Karibu Stay infrastructure
 
-**State on 30 September 2026:** The production Railway web service at [karibu-stay-production-5151.up.railway.app](https://karibu-stay-production-5151.up.railway.app/) still serves only the bilingual setup gate. Development and staging each have PostgreSQL, an internal API service and a private property-files bucket. Their running API images are the earlier health-check implementation; the authenticated PMS source in this branch has not yet passed a Railway deployment. Clerk has a development instance with invite-only access. No real hotel has been enrolled, and no real guest data is authorized.
+**State on 30 September 2026:** The production Railway web service at [karibu-stay-production-5151.up.railway.app](https://karibu-stay-production-5151.up.railway.app/) still serves only the bilingual setup gate. Development and staging each have PostgreSQL, a deployed authenticated PMS API and a private property-files bucket. Clerk has a development instance with invite-only access. No real hotel has been enrolled, and no real guest data is authorized.
 
 ## Provider decision
 
 | Concern | Provider | Reason and boundary |
 |---|---|---|
-| API hosting | Railway, Node 22 Docker service | Source now implements role-checked hotel operations; its deployment and end-to-end sign-in remain to be proven. |
+| API hosting | Railway, Node 22 Docker service | Role-checked hotel operations are deployed in development and staging. Clerk sign-in through a real staff account remains to be proven. |
 | Database | Railway PostgreSQL, one per environment | Development and staging are provisioned. New migrations add rooms, reservations, append-only folios and audit records. Production is not provisioned. |
 | Staff authentication | Clerk | The development instance is invite-only. Staging currently shares its development issuer; production needs its own instance and verified administrator. |
 | Property files | Railway private S3-compatible bucket, one per environment | Development and staging buckets exist in Amsterdam. No guest upload endpoint exists yet. |
@@ -24,7 +24,9 @@ The single Railway IaC file is `.railway/railway.ts`. Its development and stagin
 
 The web service builds the root Expo app with `npm run build` (`expo export --platform web`), producing `dist/` for Railpack's static-site Caddy server. `EXPO_PUBLIC_APP_MODE=production` is set on the production service, so every exported route shows the setup gate. The initial Railpack build failed because no `build` script generated `dist/`; commit `30be720` fixed it. The replacement deployment succeeded and both `/` and `/stays` returned HTTP 200 with the gate. This is a holding page, not the staff PMS.
 
-The API source is `services/api`. This branch adds Clerk JWT verification, property-scoped roles, rooms, reservations, check-in/out, housekeeping, external payment recording, folios and audit events. PostgreSQL's room/date exclusion constraint prevents concurrent double bookings. Railway's pre-deploy command applies numbered SQL migrations under an advisory lock and checks their hashes. The currently running Railway images are older; local CLI uploads failed during Railpack preparation because the service's GitHub root-directory configuration did not match the uploaded archive. Deploy the branch through Railway's GitHub source and verify health before claiming a live API.
+The API source is `services/api`. This branch adds Clerk JWT verification, property-scoped roles, rooms, reservations, check-in/out, housekeeping, external payment recording, folios and audit events. PostgreSQL's room/date exclusion constraint prevents concurrent double bookings. Railway's pre-deploy command applies numbered SQL migrations under an advisory lock and checks their hashes. The CLI upload path failed during Railpack preparation because it did not match the GitHub source root directory. Switching development and staging to this branch's GitHub source deployed successfully; both public `/ready` endpoints return HTTP 200 and protected `/v1/me` returns HTTP 401 without a token.
+
+Development API: [api-development-fe53.up.railway.app](https://api-development-fe53.up.railway.app/ready). Staging API: [api-staging-b01f.up.railway.app](https://api-staging-b01f.up.railway.app/ready). These are test endpoints; no hotel membership has been assigned there.
 
 The GitHub validation workflow runs Expo typechecking/lint/tests and API integration tests against PostgreSQL 17 on pull requests and main. The previous manual deploy workflow was removed after its local-upload method failed; it must be replaced with a verified promotion pipeline before production API launch. Keep production deployment behind required GitHub reviewers. No deployment token is stored in source.
 
@@ -42,7 +44,7 @@ The `services/backup` image and script prepare a custom-format `pg_dump` to S3-c
 
 ## Activation sequence
 
-1. Deploy this branch's authenticated API to development, apply migrations, give it a restricted public test domain, and test real Clerk sign-in with synthetic hotel data. Then repeat in staging.
+1. Create an authorized development test identity, assign only a synthetic property, and test complete Clerk sign-in and hotel workflows on both deployed APIs.
 2. Establish a project-specific US$50/month forecast and alert. Railway's CLI usage limit is workspace-wide and would affect unrelated projects, so a workspace hard cap is not a safe substitute.
 3. Create a separate Clerk production instance, require MFA for privileged roles, validate all staff-access flows and build a gated production promotion path.
 4. Choose an approved data location, enable Railway backups/PITR, schedule encrypted offsite logical backups, and complete a clean restore drill.

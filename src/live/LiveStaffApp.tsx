@@ -12,14 +12,28 @@ import StaffSignIn from "./SignIn";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 10000 } } });
 const key = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
+const swahiliSignIn = {
+  locale: "sw-TZ",
+  formButtonPrimary: "Endelea",
+  formButtonPrimary__verify: "Thibitisha",
+  formFieldLabel__emailAddress: "Barua pepe",
+  formFieldInputPlaceholder__emailAddress: "Weka barua pepe yako",
+  signIn: {
+    start: { title: "Ingia kwenye {{applicationName}}", subtitle: "Karibu tena! Ingia ili uendelee" },
+    emailCode: { title: "Angalia barua pepe yako", formTitle: "Msimbo wa uthibitishaji",
+      subtitle: "ili kuendelea kwenye {{applicationName}}", resendButton: "Hujapokea msimbo? Tuma tena" },
+  },
+};
 const today = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Africa/Dar_es_Salaam" }).format(new Date());
 const plusDays = (date: string, days: number) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10);
 const tzs = (value: string | number) => `TZS ${new Intl.NumberFormat("en-TZ").format(Number(value))}`;
 
 export function LiveStaffRoot() {
+  const locale = useHotel((s) => s.locale);
   if (!key) return null;
   return (
-    <ClerkProvider publishableKey={key} tokenCache={tokenCache}>
+    <ClerkProvider publishableKey={key} tokenCache={tokenCache}
+      localization={locale === "sw" ? swahiliSignIn : undefined}>
       <QueryClientProvider client={queryClient}>
         <LiveStaffApp />
       </QueryClientProvider>
