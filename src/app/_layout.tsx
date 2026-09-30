@@ -1,6 +1,6 @@
 import { Stack, ThemeProvider, DefaultTheme, DarkTheme } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { View, ActivityIndicator, Text } from "react-native";
+import { View, ActivityIndicator, Text, Pressable } from "react-native";
 import { useHotel, useCopy } from "@/lib/store";
 import { appMode } from "@/lib/runtime";
 import { usePalette } from "@/ui";
@@ -12,6 +12,7 @@ export default function RootLayout() {
   const t = useCopy();
   const hydrated = useHotel((s) => s.hydrated);
   const onboarded = useHotel((s) => s.onboarded);
+  const locale = useHotel((s) => s.locale);
   if (appMode === "production")
     return (
       <View
@@ -25,6 +26,29 @@ export default function RootLayout() {
         <Text style={{ color: c.ink, fontSize: 32, fontWeight: "700", marginBottom: 24 }}>
           karibu.
         </Text>
+        <View style={{ flexDirection: "row", gap: 8, marginBottom: 32 }}>
+          {(["en", "sw"] as const).map((choice) => (
+            <Pressable
+              key={choice}
+              accessibilityRole="button"
+              accessibilityState={{ selected: locale === choice }}
+              onPress={() => useHotel.getState().setLocale(choice)}
+              style={{
+                minHeight: 44,
+                justifyContent: "center",
+                paddingHorizontal: 16,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: c.ink,
+                backgroundColor: locale === choice ? c.ink : c.bg,
+              }}
+            >
+              <Text style={{ color: locale === choice ? c.bg : c.ink, fontWeight: "600" }}>
+                {choice === "en" ? "English" : "Kiswahili"}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
         <Text style={{ color: c.ink, fontSize: 24, fontWeight: "600", marginBottom: 12 }}>
           {t("Service setup in progress", "Maandalizi ya huduma yanaendelea")}
         </Text>

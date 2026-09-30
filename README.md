@@ -6,7 +6,7 @@ A calmer way to run a hotel. A working Expo / React Native prototype for indepen
 
 The `preview` EAS profile keeps the fictional demo for internal review. The `production` profile shows a bilingual setup screen instead of hotel workflows until server-backed identity, inventory and folios exist. This is a release gate, not a working live service. See [production preparation](../karibu-production-readiness.md).
 
-The selected infrastructure is Railway for API hosting, PostgreSQL and private object storage, Clerk for staff identity, and Expo EAS for mobile builds. The Railway project and its development, staging and production environments exist; paid services have not yet been provisioned. The server foundation, migration runner, Railway IaC plan and CI/deployment workflow are described in [infrastructure](INFRASTRUCTURE.md).
+The selected infrastructure is Railway for API hosting, PostgreSQL and private object storage, Clerk for staff identity, and Expo EAS for mobile builds. The Railway project and its development, staging and production environments exist. A production Railway web service serves only the [bilingual setup gate](https://karibu-stay-production-5151.up.railway.app/); PostgreSQL, API, storage and Clerk have not been provisioned. The server foundation, migration runner, Railway IaC plan and CI/deployment workflow are described in [infrastructure](INFRASTRUCTURE.md).
 
 ## Run
 
@@ -24,7 +24,7 @@ npm run lint
 npx expo export --platform web
 ```
 
-The web export is written to `dist/`. It has not been deployed. Do not publish this demo as a real hotel management portal: there is no authentication or server-side authorization.
+The web export is written to `dist/`. Railway serves a production-mode export that displays the setup gate on every route. Do not publish the demo build as a real hotel management portal: there is no authentication or server-side authorization.
 
 ## Explore
 

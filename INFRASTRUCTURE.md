@@ -1,6 +1,6 @@
 # Karibu Stay infrastructure
 
-**State on 30 September 2026:** Railway project and three empty environments are live. A private GitHub repository and its development, staging and production GitHub Environments are created. The source and validation/deployment workflows have been pushed. Paid Railway services, Clerk instances and backups are still pending. The Expo app remains a fictional-data prototype with a production setup gate.
+**State on 30 September 2026:** Railway project and development, staging and production environments are live. A production Railway web service at [karibu-stay-production-5151.up.railway.app](https://karibu-stay-production-5151.up.railway.app/) serves only the setup gate; development and staging have no services. A private GitHub repository and its three GitHub Environments exist, with validation/deployment workflows in source. PostgreSQL, API, storage, Clerk and backups remain unprovisioned. The Expo app remains a fictional-data prototype.
 
 ## Provider decision
 
@@ -20,7 +20,9 @@ Railway's Amsterdam region is the provisional location for property files. Confi
 
 ## Deployment path
 
-The single Railway IaC file is `.railway/railway.ts`. `railway config plan` for development reports three additions: Postgres, the private bucket and the API. It has not been applied. New Railway services require IaC; the deprecated `railway.json` format was removed.
+The single Railway IaC file is `.railway/railway.ts`. `railway config plan` for development reports three additions: Postgres, the private bucket and the API. In production, the plan also preserves the existing `karibu-stay` web service. It has not been applied. New Railway services require IaC; the deprecated `railway.json` format was removed.
+
+The web service builds the root Expo app with `npm run build` (`expo export --platform web`), producing `dist/` for Railpack's static-site Caddy server. `EXPO_PUBLIC_APP_MODE=production` is set on the production service, so every exported route shows the setup gate. The initial Railpack build failed because no `build` script generated `dist/`; commit `30be720` fixed it. The replacement deployment succeeded and both `/` and `/stays` returned HTTP 200 with the gate. This is a holding page, not the staff PMS.
 
 The API source is `services/api`. Its Docker image runs only health and readiness endpoints; all other paths return 404. Railway's pre-deploy command applies numbered SQL migrations before switching traffic. The runner holds a PostgreSQL advisory lock, runs each migration transactionally and rejects edits to previously applied SQL by checksum. The readiness endpoint checks the database connection. This design prevents an un-migrated or database-disconnected deployment from becoming healthy, but it is not a complete PMS backend.
 
