@@ -2,6 +2,8 @@
   "name": "karibu",
   "main": "expo-router/entry",
   "version": "1.0.0",
+  "packageManager": "npm@10.9.2",
+  "engines": { "node": ">=22 <23" },
   "dependencies": {
     "@expo/ui": "~57.0.21",
     "@react-native-async-storage/async-storage": "2.2.0",
@@ -44,6 +46,7 @@
   },
   "scripts": {
     "start": "expo start",
+    "build": "expo export --platform web",
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",

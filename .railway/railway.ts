@@ -20,5 +20,21 @@ export default defineRailway((ctx) => {
     },
   });
 
-  return project("Karibu Stay", { resources: [database, propertyFiles, api] });
+  // This production-only site is a safe setup gate until staff auth and PMS APIs exist.
+  // Declaring the existing service prevents a whole-project IaC apply from removing it.
+  const web = ctx.environment === "production"
+    ? service("karibu-stay", {
+        source: github("tympersie22/karibu-stay", { branch: "main" }),
+        build: "npm run build",
+        healthcheck: "/",
+        env: {
+          EXPO_PUBLIC_APP_MODE: "production",
+          RAILPACK_NODE_NPM_INSTALL: "npm ci",
+        },
+      })
+    : null;
+
+  return project("Karibu Stay", {
+    resources: web ? [database, propertyFiles, api, web] : [database, propertyFiles, api],
+  });
 });
