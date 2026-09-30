@@ -1,0 +1,39 @@
+appId: com.karibustay.prototype
+name: Native bilingual hotel-management smoke flow
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "A calmer way.*"
+    timeout: 15000
+- assertVisible: "Kiswahili"
+- tapOn: "Kiswahili"
+- assertVisible: "Njia tulivu ya.*"
+- assertVisible: "Karibu ndani"
+- tapOn: "English"
+- assertVisible: "A calmer way.*"
+- tapOn: "Step inside"
+- extendedWaitUntil:
+    visible: "Your morning brief"
+    timeout: 15000
+- assertVisible: "Prepare for arrivals"
+- tapOn: "Growth"
+- extendedWaitUntil:
+    visible: "More meaningful stays.*"
+    timeout: 10000
+- assertVisible: ".*Be easier to find.*"
+- tapOn: ".*Be easier to find.*"
+- extendedWaitUntil:
+    visible: "Help the right guests.*"
+    timeout: 10000
+- assertVisible: "English"
+- assertVisible: "Kiswahili"
+- tapOn: "Close"
+- extendedWaitUntil:
+    visible: "More meaningful stays.*"
+    timeout: 10000
+- tapOn: "More"
+- extendedWaitUntil:
+    visible: "Your hotel, your way.*"
+    timeout: 10000
+- assertVisible: ".*Use Kiswahili.*"

@@ -1,0 +1,13 @@
+{
+  "cli": { "version": ">= 16.0.0" },
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "env": { "EXPO_PUBLIC_APP_MODE": "demo" }
+    },
+    "production": {
+      "distribution": "store",
+      "env": { "EXPO_PUBLIC_APP_MODE": "production" }
+    }
+  }
+}
