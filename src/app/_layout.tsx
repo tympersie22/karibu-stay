@@ -5,6 +5,7 @@ import { useHotel, useCopy } from "@/lib/store";
 import { appMode } from "@/lib/runtime";
 import { usePalette } from "@/ui";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { LiveStaffRoot } from "@/live/LiveStaffApp";
 export const unstable_settings = { initialRouteName: "(tabs)" };
 
 export default function RootLayout() {
@@ -13,6 +14,8 @@ export default function RootLayout() {
   const hydrated = useHotel((s) => s.hydrated);
   const onboarded = useHotel((s) => s.onboarded);
   const locale = useHotel((s) => s.locale);
+  if (appMode === "production" && process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.EXPO_PUBLIC_API_URL)
+    return <GestureHandlerRootView style={{ flex: 1 }}><LiveStaffRoot /></GestureHandlerRootView>;
   if (appMode === "production")
     return (
       <View

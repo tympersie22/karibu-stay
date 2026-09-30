@@ -6,6 +6,20 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: karibu_ops_test_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d karibu_ops_test_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,3 +34,11 @@ jobs:
         working-directory: services/api
       - run: npm run check
         working-directory: services/api
+      - run: npm run db:migrate
+        working-directory: services/api
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/karibu_ops_test_ci
+      - run: npm run test:integration
+        working-directory: services/api
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/karibu_ops_test_ci
