@@ -1,0 +1,14 @@
+appId: com.karibustay.prototype
+name: Live staff bilingual sign-in smoke
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Sign in with your hotel staff account."
+    timeout: 15000
+- assertVisible: "Staff sign in"
+- tapOn: "Kiswahili"
+- assertVisible: "Ingia kwa akaunti yako ya wafanyakazi wa hoteli."
+- assertVisible: "Ingia kama mfanyakazi"
+- tapOn: "English"
+- assertVisible: "Sign in with your hotel staff account."

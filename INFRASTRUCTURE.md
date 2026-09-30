@@ -28,6 +28,8 @@ The API source is `services/api`. This branch adds Clerk JWT verification, prope
 
 Development API: [api-development-fe53.up.railway.app](https://api-development-fe53.up.railway.app/ready). Staging API: [api-staging-b01f.up.railway.app](https://api-staging-b01f.up.railway.app/ready). These are test endpoints; no hotel membership has been assigned there.
 
+A configured iOS Release build compiled and opened on the iPhone 17 Pro simulator. The `e2e/maestro/live-staff-sign-in.yaml` flow passed English/Kiswahili switching. The native button opens Clerk's hosted sign-in page, which Clerk currently presents in English; the native login flow needs a bilingual solution before claiming full localization. The development-user invitation is pending acceptance, so no signed-in hotel workflow has been tested yet.
+
 The GitHub validation workflow runs Expo typechecking/lint/tests and API integration tests against PostgreSQL 17 on pull requests and main. The previous manual deploy workflow was removed after its local-upload method failed; it must be replaced with a verified promotion pipeline before production API launch. Keep production deployment behind required GitHub reviewers. No deployment token is stored in source.
 
 ## Secrets and access
