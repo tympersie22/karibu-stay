@@ -1238,3 +1238,33 @@
     display: none;
   }
 }
+.ks-batch-view {
+  border: 1px solid var(--ks-line);
+  background: #fff;
+  border-radius: 8px;
+  padding: 8px 11px;
+  color: var(--ks-ink);
+  font-size: 12px;
+  font-weight: 650;
+  flex: none;
+}
+.ks-batch-detail {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--ks-line);
+}
+.ks-match {
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 7px 10px;
+  background: #eef1e9;
+  color: #526950;
+  white-space: nowrap;
+}
+.ks-match-unmatched,
+.ks-match-ambiguous,
+.ks-match-already_matched {
+  background: #f6eee8;
+  color: #905e3c;
+}

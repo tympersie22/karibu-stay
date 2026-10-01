@@ -39,6 +39,13 @@ type Batch = {
   matched: number;
   exceptions: number;
 };
+type ReconciliationLine = {
+  id: string;
+  external_reference: string;
+  payment_method: string;
+  amount_tzs: string;
+  result: "matched" | "unmatched" | "ambiguous" | "already_matched";
+};
 type Site = {
   slug: string;
   tagline_en: string;
@@ -134,6 +141,7 @@ export function OperationsWeb({
   >([]);
   const [settlementCsv, setSettlementCsv] = useState("");
   const [settlementProvider, setSettlementProvider] = useState("");
+  const [selectedBatchId, setSelectedBatchId] = useState("");
   const [reportFrom, setReportFrom] = useState(plusDays(today(), -30));
   const [reportTo, setReportTo] = useState(plusDays(today(), 1));
   const [siteForm, setSiteForm] = useState<Site>({
@@ -187,6 +195,15 @@ export function OperationsWeb({
       api<{ batches: Batch[] }>(getToken, `${base}/reconciliation`),
     enabled: canFinance,
   });
+  const batchDetail = useQuery({
+    queryKey: ["ops-reconciliation-detail", property.id, selectedBatchId],
+    queryFn: () =>
+      api<{ batch: Batch; lines: ReconciliationLine[] }>(
+        getToken,
+        `${base}/reconciliation/${selectedBatchId}`,
+      ),
+    enabled: canFinance && !!selectedBatchId,
+  });
   const report = useQuery({
     queryKey: ["ops-report", property.id, reportFrom, reportTo],
     queryFn: () =>
@@ -236,6 +253,7 @@ export function OperationsWeb({
         "ops-inquiries",
         "ops-imports",
         "ops-reconciliation",
+        "ops-reconciliation-detail",
         "ops-report",
         "ops-site",
         "web-rooms",
@@ -982,11 +1000,27 @@ export function OperationsWeb({
             ) : reconciliation.data?.batches.length ? (
               reconciliation.data.batches.map((item) => (
                 <div className="ks-ops-item" key={item.id}>
-                  <strong>{item.provider}</strong>
-                  <small>
-                    {item.matched}/{item.lines} {t("matched", "zimefanana")} ·{" "}
-                    {item.exceptions} {t("exceptions", "tofauti")}
-                  </small>
+                  <div>
+                    <strong>{item.provider}</strong>
+                    <small>
+                      {item.matched}/{item.lines} {t("matched", "zimefanana")} ·{" "}
+                      {item.exceptions} {t("exceptions", "tofauti")}
+                    </small>
+                  </div>
+                  <button
+                    type="button"
+                    className="ks-batch-view"
+                    aria-expanded={selectedBatchId === item.id}
+                    onClick={() =>
+                      setSelectedBatchId(
+                        selectedBatchId === item.id ? "" : item.id,
+                      )
+                    }
+                  >
+                    {selectedBatchId === item.id
+                      ? t("Hide lines", "Ficha mistari")
+                      : t("View lines", "Angalia mistari")}
+                  </button>
                 </div>
               ))
             ) : (
@@ -996,6 +1030,40 @@ export function OperationsWeb({
                   "Hakuna makundi ya malipo bado.",
                 )}
               </p>
+            )}
+            {selectedBatchId && (
+              <div className="ks-batch-detail">
+                <h3>{t("Statement lines", "Mistari ya taarifa")}</h3>
+                {batchDetail.isPending ? (
+                  <p>{t("Loading…", "Inapakia…")}</p>
+                ) : batchDetail.error ? (
+                  <p role="alert">{String(batchDetail.error)}</p>
+                ) : (
+                  batchDetail.data?.lines.map((line) => (
+                    <div className="ks-ops-item" key={line.id}>
+                      <div>
+                        <strong>{line.external_reference}</strong>
+                        <small>
+                          {line.payment_method} · {money(line.amount_tzs)}
+                        </small>
+                      </div>
+                      <span className={`ks-match ks-match-${line.result}`}>
+                        {
+                          {
+                            matched: t("Matched", "Imefanana"),
+                            unmatched: t("Unmatched", "Haijafanana"),
+                            ambiguous: t("Ambiguous", "Si bayana"),
+                            already_matched: t(
+                              "Already matched",
+                              "Tayari imefanana",
+                            ),
+                          }[line.result]
+                        }
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
             )}
           </section>
         </div>
