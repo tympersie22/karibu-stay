@@ -92,6 +92,10 @@ function translateError(code: string, sw: boolean) {
       "This room is not available for booking.",
       "Chumba hiki hakipatikani kwa nafasi kwa sasa.",
     ],
+    room_has_reservations: [
+      "Room number and type cannot change after a reservation exists.",
+      "Namba na aina ya chumba haviwezi kubadilishwa baada ya nafasi kuwepo.",
+    ],
     room_not_ready: [
       "Housekeeping must mark the room ready before check-in.",
       "Usafi lazima uweke chumba tayari kabla ya kumpokea mgeni.",

@@ -252,9 +252,8 @@ async function handle(req, res) {
     const number = text(body.number, 1, 32),
       roomType = text(body.room_type, 1, 100);
     const rate = amount(body.nightly_rate_tzs);
-    const blockedReason = body.blocked_reason == null
-      ? null
-      : text(body.blocked_reason, 1, 300);
+    const blockedReason =
+      body.blocked_reason == null ? null : text(body.blocked_reason, 1, 300);
     const room = await tx(async (db) => {
       await access(db, propertyId, subject, "manage");
       const next = (
@@ -275,18 +274,32 @@ async function handle(req, res) {
     assert(
       Object.keys(body).length > 0 &&
         Object.keys(body).every((key) =>
-          ["housekeeping_status", "blocked_reason"].includes(key),
+          [
+            "housekeeping_status",
+            "blocked_reason",
+            "number",
+            "room_type",
+            "nightly_rate_tzs",
+          ].includes(key),
         ),
     );
     if (body.housekeeping_status !== undefined)
       choice(body.housekeeping_status, ["ready", "dirty", "inspect"]);
     if (body.blocked_reason != null) text(body.blocked_reason, 1, 300);
+    if (body.number !== undefined) text(body.number, 1, 32);
+    if (body.room_type !== undefined) text(body.room_type, 1, 100);
+    if (body.nightly_rate_tzs !== undefined) amount(body.nightly_rate_tzs);
+    const changesDetails = ["number", "room_type", "nightly_rate_tzs"].some(
+      (key) => body[key] !== undefined,
+    );
     const room = await tx(async (db) => {
       await access(
         db,
         propertyId,
         subject,
-        body.blocked_reason !== undefined ? "manage" : "housekeeping",
+        body.blocked_reason !== undefined || changesDetails
+          ? "manage"
+          : "housekeeping",
       );
       const prior = (
         await db.query(
@@ -295,9 +308,20 @@ async function handle(req, res) {
         )
       ).rows[0];
       if (!prior) throw new ApiError(404, "room_not_found");
+      if (
+        (body.number !== undefined && body.number !== prior.number) ||
+        (body.room_type !== undefined && body.room_type !== prior.room_type)
+      ) {
+        const booked = await db.query(
+          "SELECT 1 FROM reservations WHERE room_id = $1 LIMIT 1",
+          [roomId],
+        );
+        if (booked.rowCount) throw new ApiError(409, "room_has_reservations");
+      }
       const next = (
         await db.query(
-          `UPDATE rooms SET housekeeping_status = $3, blocked_reason = $4
+          `UPDATE rooms SET housekeeping_status = $3, blocked_reason = $4,
+          number = $5, room_type = $6, nightly_rate_tzs = $7
         WHERE id = $1 AND property_id = $2 RETURNING *`,
           [
             roomId,
@@ -306,6 +330,9 @@ async function handle(req, res) {
             body.blocked_reason === undefined
               ? prior.blocked_reason
               : body.blocked_reason,
+            body.number ?? prior.number,
+            body.room_type ?? prior.room_type,
+            body.nightly_rate_tzs ?? prior.nightly_rate_tzs,
           ],
         )
       ).rows[0];

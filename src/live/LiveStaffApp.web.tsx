@@ -111,6 +111,10 @@ function StaffWeb() {
   const [roomType, setRoomType] = useState("");
   const [roomRate, setRoomRate] = useState("");
   const [roomBlocked, setRoomBlocked] = useState(true);
+  const [editingRoomId, setEditingRoomId] = useState("");
+  const [editRoomNumber, setEditRoomNumber] = useState("");
+  const [editRoomType, setEditRoomType] = useState("");
+  const [editRoomRate, setEditRoomRate] = useState("");
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [paymentReference, setPaymentReference] = useState("");
@@ -1557,6 +1561,93 @@ function StaffWeb() {
                               "Tiketi ya matengenezo iko wazi",
                             )}
                         </div>
+                      )}
+                      {canManage && (
+                        <button
+                          className="ks-quiet-action"
+                          type="button"
+                          onClick={() => {
+                            if (editingRoomId === room.id) {
+                              setEditingRoomId("");
+                            } else {
+                              setEditingRoomId(room.id);
+                              setEditRoomNumber(room.number);
+                              setEditRoomType(room.room_type);
+                              setEditRoomRate(String(room.nightly_rate_tzs));
+                            }
+                          }}
+                        >
+                          {editingRoomId === room.id
+                            ? tr("Cancel editing", "Ghairi kuhariri")
+                            : tr("Edit details", "Hariri taarifa")}
+                        </button>
+                      )}
+                      {canManage && editingRoomId === room.id && (
+                        <form
+                          className="ks-form ks-room-edit"
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            run(
+                              {
+                                path: `${base}/rooms/${room.id}`,
+                                method: "PATCH",
+                                body: {
+                                  number: editRoomNumber.trim(),
+                                  room_type: editRoomType.trim(),
+                                  nightly_rate_tzs: Number(editRoomRate),
+                                },
+                              },
+                              () => setEditingRoomId(""),
+                            );
+                          }}
+                        >
+                          <label>
+                            {tr("Room number", "Namba ya chumba")}
+                            <input
+                              required
+                              maxLength={32}
+                              value={editRoomNumber}
+                              onChange={(event) =>
+                                setEditRoomNumber(event.target.value)
+                              }
+                            />
+                          </label>
+                          <label>
+                            {tr("Room type", "Aina ya chumba")}
+                            <input
+                              required
+                              maxLength={100}
+                              value={editRoomType}
+                              onChange={(event) =>
+                                setEditRoomType(event.target.value)
+                              }
+                            />
+                          </label>
+                          <label>
+                            {tr("Nightly rate (TZS)", "Bei kwa usiku (TZS)")}
+                            <input
+                              type="number"
+                              min="1"
+                              step="1"
+                              required
+                              value={editRoomRate}
+                              onChange={(event) =>
+                                setEditRoomRate(event.target.value)
+                              }
+                            />
+                          </label>
+                          <button
+                            className="ks-button"
+                            type="submit"
+                            disabled={
+                              mutation.isPending ||
+                              !Number.isSafeInteger(Number(editRoomRate)) ||
+                              Number(editRoomRate) <= 0
+                            }
+                          >
+                            {tr("Save details", "Hifadhi taarifa")}
+                          </button>
+                        </form>
                       )}
                       {canManage && room.blocked_reason && (
                         <button

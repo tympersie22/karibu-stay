@@ -211,6 +211,35 @@ test("create provisional inventory blocked from booking until verified", async (
   );
   assert.equal(quote.status, 409);
   assert.equal(quote.body.error, "room_blocked");
+  assert.equal(
+    (
+      await request(
+        `/v1/properties/${p1}/rooms/${provisionalId}`,
+        "house_test",
+        "PATCH",
+        { room_type: "Standard Double" },
+      )
+    ).status,
+    403,
+  );
+  const corrected = await request(
+    `/v1/properties/${p1}/rooms/${provisionalId}`,
+    "owner_test",
+    "PATCH",
+    {
+      number: "901",
+      room_type: "Standard Double",
+      nightly_rate_tzs: 275000,
+    },
+  );
+  assert.equal(corrected.status, 200);
+  assert.equal(corrected.body.room.number, "901");
+  assert.equal(corrected.body.room.room_type, "Standard Double");
+  assert.equal(Number(corrected.body.room.nightly_rate_tzs), 275000);
+  assert.equal(
+    corrected.body.room.blocked_reason,
+    "Pending real inventory verification",
+  );
   const verified = await request(
     `/v1/properties/${p1}/rooms/${provisionalId}`,
     "owner_test",

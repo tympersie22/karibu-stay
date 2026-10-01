@@ -747,6 +747,14 @@
   border-radius: 8px;
   margin-top: 12px;
 }
+.ks-room-edit {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ks-line);
+}
+.ks-room-edit .ks-button {
+  width: 100%;
+}
 .ks-status-actions {
   display: flex;
   gap: 5px;
