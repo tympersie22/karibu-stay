@@ -110,6 +110,7 @@ function StaffWeb() {
   const [roomNumber, setRoomNumber] = useState("");
   const [roomType, setRoomType] = useState("");
   const [roomRate, setRoomRate] = useState("");
+  const [roomBlocked, setRoomBlocked] = useState(true);
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [paymentReference, setPaymentReference] = useState("");
@@ -1449,6 +1450,9 @@ function StaffWeb() {
                             number: roomNumber.trim(),
                             room_type: roomType.trim(),
                             nightly_rate_tzs: Number(roomRate),
+                            blocked_reason: roomBlocked
+                              ? "Pending real inventory verification"
+                              : null,
                           },
                         },
                         () => {
@@ -1456,6 +1460,7 @@ function StaffWeb() {
                           setRoomNumber("");
                           setRoomType("");
                           setRoomRate("");
+                          setRoomBlocked(true);
                         },
                       );
                     }}
@@ -1488,6 +1493,19 @@ function StaffWeb() {
                         value={roomRate}
                         onChange={(e) => setRoomRate(e.target.value)}
                       />
+                    </label>
+                    <label className="ks-checkbox-row">
+                      <input
+                        type="checkbox"
+                        checked={roomBlocked}
+                        onChange={(event) =>
+                          setRoomBlocked(event.target.checked)
+                        }
+                      />
+                      {tr(
+                        "Keep unavailable until real inventory is verified",
+                        "Zuia nafasi hadi taarifa halisi za chumba zithibitishwe",
+                      )}
                     </label>
                     <button
                       className="ks-button"
@@ -1539,6 +1557,30 @@ function StaffWeb() {
                               "Tiketi ya matengenezo iko wazi",
                             )}
                         </div>
+                      )}
+                      {canManage && room.blocked_reason && (
+                        <button
+                          className="ks-quiet-action"
+                          type="button"
+                          disabled={mutation.isPending}
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                tr(
+                                  "Confirm this room exists and is ready to accept reservations?",
+                                  "Thibitisha chumba hiki kipo na kinaweza kupokea nafasi?",
+                                ),
+                              )
+                            )
+                              run({
+                                path: `${base}/rooms/${room.id}`,
+                                method: "PATCH",
+                                body: { blocked_reason: null },
+                              });
+                          }}
+                        >
+                          {tr("Make available", "Ruhusu nafasi")}
+                        </button>
                       )}
                       {canHousekeep && (
                         <div className="ks-status-actions">

@@ -666,6 +666,23 @@
 .ks-form select:focus {
   border-color: var(--ks-accent);
 }
+.ks-form .ks-checkbox-row {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.ks-form .ks-checkbox-row input {
+  width: 16px;
+  min-width: 16px;
+  min-height: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--ks-accent);
+}
 .ks-form-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

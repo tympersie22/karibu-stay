@@ -252,13 +252,16 @@ async function handle(req, res) {
     const number = text(body.number, 1, 32),
       roomType = text(body.room_type, 1, 100);
     const rate = amount(body.nightly_rate_tzs);
+    const blockedReason = body.blocked_reason == null
+      ? null
+      : text(body.blocked_reason, 1, 300);
     const room = await tx(async (db) => {
       await access(db, propertyId, subject, "manage");
       const next = (
         await db.query(
-          `INSERT INTO rooms (property_id, number, room_type, nightly_rate_tzs)
-        VALUES ($1,$2,$3,$4) RETURNING *`,
-          [propertyId, number, roomType, rate],
+          `INSERT INTO rooms (property_id, number, room_type, nightly_rate_tzs, blocked_reason)
+        VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+          [propertyId, number, roomType, rate, blockedReason],
         )
       ).rows[0];
       await audit(db, propertyId, subject, "room.created", "room", next.id);

@@ -187,6 +187,39 @@ test("enforce room roles and housekeeping", async () => {
     403,
   );
 });
+test("create provisional inventory blocked from booking until verified", async () => {
+  const created = await request(
+    `/v1/properties/${p1}/rooms`,
+    "owner_test",
+    "POST",
+    {
+      number: "PROVISIONAL-01",
+      room_type: "Standard Double",
+      nightly_rate_tzs: 250000,
+      blocked_reason: "Pending real inventory verification",
+    },
+  );
+  assert.equal(created.status, 201);
+  assert.equal(
+    created.body.room.blocked_reason,
+    "Pending real inventory verification",
+  );
+  const provisionalId = created.body.room.id;
+  const quote = await request(
+    `/v1/properties/${p1}/quote?room_id=${provisionalId}&arrival=${day(2)}&departure=${day(3)}`,
+    "owner_test",
+  );
+  assert.equal(quote.status, 409);
+  assert.equal(quote.body.error, "room_blocked");
+  const verified = await request(
+    `/v1/properties/${p1}/rooms/${provisionalId}`,
+    "owner_test",
+    "PATCH",
+    { blocked_reason: null },
+  );
+  assert.equal(verified.status, 200);
+  assert.equal(verified.body.room.blocked_reason, null);
+});
 test("database rejects overlapping bookings and cross-property room references", async () => {
   const today = new Intl.DateTimeFormat("sv-SE", {
     timeZone: "Africa/Dar_es_Salaam",
