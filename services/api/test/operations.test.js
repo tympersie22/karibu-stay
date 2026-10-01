@@ -242,6 +242,28 @@ test("check-in, role-limited payment recording and check-out are auditable", asy
     ).status,
     200,
   );
+  const checkInTicket = await request(
+    `/v1/properties/${p1}/maintenance`,
+    "owner_test",
+    "POST",
+    { room_id: roomId, title: "Repair door lock" },
+  );
+  assert.equal(checkInTicket.status, 201);
+  assert.equal(
+    (await request(path + "/check-in", "desk_test", "POST")).body.error,
+    "room_not_ready",
+  );
+  assert.equal(
+    (
+      await request(
+        `/v1/properties/${p1}/maintenance/${checkInTicket.body.ticket.id}`,
+        "owner_test",
+        "PATCH",
+        { status: "resolved" },
+      )
+    ).status,
+    200,
+  );
   assert.equal(
     (await request(path + "/check-in", "desk_test", "POST")).status,
     200,
@@ -602,6 +624,53 @@ test("reconciliation matches exact external movements and flags exceptions", asy
     "finance_test",
   );
   assert.equal(secondDetail.body.lines[0].result, "already_matched");
+  const anotherStay = await request(
+    root + "/reservations",
+    "desk_test",
+    "POST",
+    {
+      room_id: roomId,
+      guest_name: "Ambiguous Guest",
+      arrival: day(30),
+      departure: day(31),
+      adults: 1,
+      source: "direct",
+    },
+  );
+  assert.equal(anotherStay.status, 201);
+  assert.equal(
+    (
+      await request(
+        root + `/reservations/${anotherStay.body.reservation.id}/payments`,
+        "finance_test",
+        "POST",
+        {
+          amount_tzs: 200000,
+          method: "mobile_money",
+          reference: "MPESA-001",
+        },
+      )
+    ).status,
+    201,
+  );
+  const ambiguous = await request(
+    root + "/reconciliation",
+    "finance_test",
+    "POST",
+    {
+      provider: "Ambiguous settlement",
+      lines: [
+        { reference: "MPESA-001", method: "mobile_money", amount_tzs: 200000 },
+      ],
+    },
+  );
+  assert.equal(ambiguous.status, 201);
+  const ambiguousDetail = await request(
+    root + `/reconciliation/${ambiguous.body.batch.id}`,
+    "finance_test",
+  );
+  assert.equal(ambiguousDetail.body.lines[0].result, "ambiguous");
+  assert.equal(ambiguousDetail.body.lines[0].matched_entry_id, null);
   assert.equal(
     (
       await request(
