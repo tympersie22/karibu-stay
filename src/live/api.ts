@@ -1,3 +1,5 @@
+import { useHotel } from "@/lib/store";
+
 export type Property = {
   id: string;
   name: string;
@@ -44,12 +46,25 @@ export function propertyPath(propertyId: string) {
 export async function api<T>(
   getToken: () => Promise<string | null>,
   path: string,
-  options: { method?: "GET" | "POST" | "PATCH"; body?: unknown; requestKey?: string } = {},
+  options: {
+    method?: "GET" | "POST" | "PATCH";
+    body?: unknown;
+    requestKey?: string;
+  } = {},
 ): Promise<T> {
+  const sw = useHotel.getState().locale === "sw";
   const token = await getToken();
-  if (!token) throw new Error("Your session expired. Sign in again.");
+  if (!token)
+    throw new Error(
+      sw
+        ? "Muda wa kuingia umeisha. Ingia tena."
+        : "Your session expired. Sign in again.",
+    );
   const base = process.env.EXPO_PUBLIC_API_URL;
-  if (!base) throw new Error("The live API is not configured.");
+  if (!base)
+    throw new Error(
+      sw ? "Huduma haijawekwa tayari." : "The live API is not configured.",
+    );
   const response = await fetch(`${base.replace(/\/$/, "")}${path}`, {
     method: options.method ?? "GET",
     headers: {
@@ -60,22 +75,65 @@ export async function api<T>(
     ...(options.body ? { body: JSON.stringify(options.body) } : {}),
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(translateError(result.error || `HTTP ${response.status}`));
+  if (!response.ok)
+    throw new Error(
+      translateError(result.error || `HTTP ${response.status}`, sw),
+    );
   return result as T;
 }
-function translateError(code: string) {
-  const messages: Record<string, string> = {
-    room_unavailable: "That room was booked by someone else. Refresh availability.",
-    room_blocked: "The room is blocked for maintenance.",
-    room_not_ready: "Housekeeping must mark the room ready before check-in.",
-    balance_due: "Record the remaining balance before check-out.",
-    refund_required: "A refund must be handled before cancelling this reservation.",
-    forbidden: "Your staff role cannot perform this action.",
-    unauthorized: "Your session expired. Sign in again.",
-    property_not_found: "You do not have access to this property.",
-    outside_stay_dates: "Check-in is outside the reservation dates.",
-    invalid_status: "The reservation has changed. Refresh and try again.",
-    invalid_payment: "The payment exceeds the outstanding balance.",
+function translateError(code: string, sw: boolean) {
+  const messages: Record<string, [string, string]> = {
+    room_unavailable: [
+      "That room was booked by someone else. Refresh availability.",
+      "Chumba hiki kimehifadhiwa na mtu mwingine. Sasisha upatikanaji.",
+    ],
+    room_blocked: [
+      "The room is blocked for maintenance.",
+      "Chumba hiki kimezuiwa kwa matengenezo.",
+    ],
+    room_not_ready: [
+      "Housekeeping must mark the room ready before check-in.",
+      "Usafi lazima uweke chumba tayari kabla ya kumpokea mgeni.",
+    ],
+    balance_due: [
+      "Record the remaining balance before check-out.",
+      "Andika malipo ya salio kabla ya kuondoka.",
+    ],
+    refund_required: [
+      "A refund must be handled before cancelling this reservation.",
+      "Shughulikia marejesho ya fedha kabla ya kughairi nafasi hii.",
+    ],
+    forbidden: [
+      "Your staff role cannot perform this action.",
+      "Jukumu lako haliruhusu hatua hii.",
+    ],
+    unauthorized: [
+      "Your session expired. Sign in again.",
+      "Muda wa kuingia umeisha. Ingia tena.",
+    ],
+    property_not_found: [
+      "You do not have access to this property.",
+      "Huna ufikiaji wa hoteli hii.",
+    ],
+    outside_stay_dates: [
+      "Check-in is outside the reservation dates.",
+      "Kuwasili kuko nje ya tarehe za nafasi hii.",
+    ],
+    invalid_status: [
+      "The reservation has changed. Refresh and try again.",
+      "Hali ya nafasi imebadilika. Sasisha kisha ujaribu tena.",
+    ],
+    invalid_payment: [
+      "The payment exceeds the outstanding balance.",
+      "Malipo yanazidi salio lililobaki.",
+    ],
+    already_exists: [
+      "This item already exists. Refresh and check before trying again.",
+      "Taarifa hii tayari ipo. Sasisha na uhakiki kabla ya kujaribu tena.",
+    ],
   };
-  return messages[code] ?? code.replaceAll("_", " ");
+  return (
+    messages[code]?.[sw ? 1 : 0] ??
+    (sw ? `Ombi halikufanikiwa (${code}).` : code.replaceAll("_", " "))
+  );
 }

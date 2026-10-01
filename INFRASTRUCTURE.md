@@ -1,6 +1,6 @@
 # Karibu Stay infrastructure
 
-**State on 30 September 2026:** The production Railway web service at [karibu-stay-production-5151.up.railway.app](https://karibu-stay-production-5151.up.railway.app/) still serves only the bilingual setup gate. Development and staging each have PostgreSQL, a deployed authenticated PMS API and a private property-files bucket. Clerk has a development instance with invite-only access. No real hotel has been enrolled, and no real guest data is authorized.
+**State on 1 October 2026:** The production Railway web service at [karibu-stay-production-5151.up.railway.app](https://karibu-stay-production-5151.up.railway.app/) still serves only the bilingual setup gate. Development and staging each have PostgreSQL, a deployed authenticated PMS API and a private property-files bucket. Clerk has a development instance with invite-only access but no active application users. No real hotel has been enrolled, and no real guest data is authorized.
 
 ## Provider decision
 
@@ -30,6 +30,8 @@ Development API: [api-development-fe53.up.railway.app](https://api-development-f
 
 A configured iOS Release build compiled and opened on the iPhone 17 Pro simulator. The `e2e/maestro/live-staff-sign-in.yaml` flow passed English/Kiswahili switching. The native button opens Clerk's hosted sign-in page, which Clerk currently presents in English; the native login flow needs a bilingual solution before claiming full localization. The development-user invitation is pending acceptance, so no signed-in hotel workflow has been tested yet.
 
+A desktop-first staff web workspace is now in `src/live/LiveStaffApp.web.tsx` on this branch. It renders a bilingual sign-in, daily overview, reservation and folio views, room readiness, and external-payment recording from the same protected API. It is a reviewable build candidate, **not deployed** to the public site. Its signed-out English and Kiswahili screens were inspected in a local production-mode export. Signed-in browser flows still require an active Clerk test identity and synthetic property assignment; no active user appears in the development instance. The native UI continues to use `LiveStaffApp.tsx`.
+
 The GitHub validation workflow runs Expo typechecking/lint/tests and API integration tests against PostgreSQL 17 on pull requests and main. The previous manual deploy workflow was removed after its local-upload method failed; it must be replaced with a verified promotion pipeline before production API launch. Keep production deployment behind required GitHub reviewers. No deployment token is stored in source.
 
 ## Secrets and access
@@ -53,3 +55,15 @@ The `services/backup` image and script prepare a custom-format `pg_dump` to S3-c
 5. Obtain an authorized pilot operator and Mainland/Zanzibar privacy/fiscal review, then run full native iOS/Android, accessibility and reconciliation tests before recording real stays.
 
 Reference: [Railway IaC](https://docs.railway.com/infrastructure-as-code), [Postgres backup and restore](https://docs.railway.com/guides/postgres-backups-restores), [environment isolation](https://docs.railway.com/environments), [private buckets](https://docs.railway.com/storage-buckets), and [Railway pricing](https://docs.railway.com/pricing/plans).
+
+## Release gate, 1 October 2026
+
+The current API and web UI are an authenticated **pilot foundation**, not a complete production hotel management system. Before directing hotel staff or guests to it:
+
+1. Activate a development Clerk user and assign a fictional test property. Prove web and native sign-in, property isolation, reservation, check-in, payment and checkout against the deployed development API. The user invitation is still pending; the alternative dashboard Create User flow requires the account owner to enter a password.
+2. Finish operational rules the first hotel actually needs: rate plans and edits, refunds and payment-provider reconciliation, fiscal/tax documents, maintenance blocks, OTA imports, reports, and staff administration. Do not display a fiscal receipt or claim payments are collected until those paths are implemented and tested.
+3. Provision an isolated production Clerk instance, Railway API/PostgreSQL/bucket, backups and alerts. Exercise a clean restore and a reviewed deployment/rollback path. The production web service currently has no production API or database.
+4. Obtain an authorized Serena Hotels decision-maker and written Mainland/Zanzibar data-hosting and fiscal review for the actual operator. Current Railway US West API/database and Amsterdam bucket are provisional for test data only.
+5. Complete desktop/mobile-browser accessibility and full iOS/Android flows. The new web UI has passed a static export, typecheck, lint and signed-out visual review; signed-in operational UI has not yet been verified in a browser.
+
+Railway showed `$0.0624` current metered usage for the Karibu Stay project in the billing period ending 18 October 2026 when checked on 1 October. This is **not** a projected production monthly cost or proof that the US$50/month ceiling will hold after adding production resources, backups and traffic. The CLI usage hard cap is workspace-wide and would also affect other projects in the same workspace; use project-level monitoring before deciding whether the production footprint fits the limit.

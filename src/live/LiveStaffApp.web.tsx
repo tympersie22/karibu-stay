@@ -1,0 +1,1393 @@
+import { useRef, useState } from "react";
+import { ClerkProvider, useAuth, useClerk } from "@clerk/expo";
+import { SignIn } from "@clerk/expo/web";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useHotel } from "@/lib/store";
+import {
+  api,
+  propertyPath,
+  type FolioEntry,
+  type Property,
+  type Reservation,
+  type Room,
+} from "./api";
+import "./staff-web.css";
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: 1, staleTime: 10_000 } },
+});
+const swahiliSignIn = {
+  locale: "sw-TZ",
+  formButtonPrimary: "Endelea",
+  formButtonPrimary__verify: "Thibitisha",
+  formFieldLabel__emailAddress: "Barua pepe",
+  formFieldLabel__password: "Nenosiri",
+  formFieldInputPlaceholder__emailAddress: "Weka barua pepe yako",
+  formFieldInputPlaceholder__password: "Weka nenosiri lako",
+  signIn: {
+    start: {
+      title: "Ingia kwenye {{applicationName}}",
+      subtitle: "Karibu tena. Ingia ili uendelee.",
+    },
+    emailCode: {
+      title: "Angalia barua pepe yako",
+      formTitle: "Msimbo wa uthibitishaji",
+      subtitle: "ili kuendelea kwenye {{applicationName}}",
+      resendButton: "Hujapokea msimbo? Tuma tena",
+    },
+  },
+};
+const key = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
+const today = () =>
+  new Intl.DateTimeFormat("sv-SE", { timeZone: "Africa/Dar_es_Salaam" }).format(
+    new Date(),
+  );
+const plusDays = (date: string, days: number) =>
+  new Date(Date.parse(`${date}T12:00:00Z`) + days * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+type Page = "today" | "reservations" | "rooms" | "finance";
+type Action = {
+  path: string;
+  method: "POST" | "PATCH";
+  body?: unknown;
+  requestKey?: string;
+};
+const newKey = () => globalThis.crypto.randomUUID();
+
+export function LiveStaffRoot() {
+  const locale = useHotel((s) => s.locale);
+  if (!key) return null;
+  return (
+    <ClerkProvider
+      publishableKey={key}
+      localization={locale === "sw" ? swahiliSignIn : undefined}
+    >
+      <QueryClientProvider client={queryClient}>
+        <StaffWeb />
+      </QueryClientProvider>
+    </ClerkProvider>
+  );
+}
+
+function StaffWeb() {
+  const locale = useHotel((s) => s.locale);
+  const { isLoaded, isSignedIn, userId, getToken } = useAuth();
+  const { signOut } = useClerk();
+  const qc = useQueryClient();
+  const tr = (en: string, sw: string) => (locale === "sw" ? sw : en);
+  const money = (value: string | number) =>
+    `TZS ${new Intl.NumberFormat(locale === "sw" ? "sw-TZ" : "en-TZ").format(Number(value))}`;
+  const date = (value: string) =>
+    new Intl.DateTimeFormat(locale === "sw" ? "sw-TZ" : "en-TZ", {
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    }).format(new Date(`${value.slice(0, 10)}T12:00:00Z`));
+  const [page, setPage] = useState<Page>("today");
+  const [propertyId, setPropertyId] = useState("");
+  const [selectedId, setSelectedId] = useState("");
+  const [newBooking, setNewBooking] = useState(false);
+  const [newRoom, setNewRoom] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    message: string;
+    error?: boolean;
+  } | null>(null);
+  const [guestName, setGuestName] = useState("");
+  const [guestEmail, setGuestEmail] = useState("");
+  const [roomId, setRoomId] = useState("");
+  const [arrival, setArrival] = useState(today());
+  const [departure, setDeparture] = useState(plusDays(today(), 1));
+  const [adults, setAdults] = useState("2");
+  const [roomNumber, setRoomNumber] = useState("");
+  const [roomType, setRoomType] = useState("");
+  const [roomRate, setRoomRate] = useState("");
+  const [paymentAmount, setPaymentAmount] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("cash");
+  const bookingAttempt = useRef<{ body: string; key: string } | null>(null);
+  const paymentAttempt = useRef<{ body: string; key: string } | null>(null);
+  const me = useQuery({
+    queryKey: ["web-me", userId],
+    queryFn: () => api<{ properties: Property[] }>(getToken, "/v1/me"),
+    enabled: !!isSignedIn,
+  });
+  const property =
+    me.data?.properties.find((item) => item.id === propertyId) ??
+    me.data?.properties[0];
+  const base = property ? propertyPath(property.id) : "";
+  const canDesk =
+    !!property && ["owner", "manager", "front_desk"].includes(property.role);
+  const canManage = !!property && ["owner", "manager"].includes(property.role);
+  const canFinance =
+    !!property && ["owner", "manager", "finance"].includes(property.role);
+  const canHousekeep =
+    !!property && ["owner", "manager", "housekeeping"].includes(property.role);
+  const canViewGuests = !!property && property.role !== "housekeeping";
+  const rooms = useQuery({
+    queryKey: ["web-rooms", property?.id],
+    queryFn: () => api<{ rooms: Room[] }>(getToken, `${base}/rooms`),
+    enabled: !!property,
+  });
+  const stays = useQuery({
+    queryKey: ["web-stays", property?.id],
+    queryFn: () =>
+      api<{ reservations: Reservation[] }>(
+        getToken,
+        `${base}/reservations?from=${plusDays(today(), -7)}&to=${plusDays(today(), 90)}`,
+      ),
+    enabled: canViewGuests,
+  });
+  const folio = useQuery({
+    queryKey: ["web-folio", property?.id, selectedId],
+    queryFn: () =>
+      api<{ entries: FolioEntry[] }>(
+        getToken,
+        `${base}/reservations/${selectedId}/folio`,
+      ),
+    enabled: canViewGuests && !!selectedId,
+  });
+  const mutation = useMutation({
+    mutationFn: (input: Action) => api(getToken, input.path, input),
+    onSuccess: () => {
+      setFeedback({
+        message: tr(
+          "Saved. Your team can see the update.",
+          "Imehifadhiwa. Timu yako inaweza kuona mabadiliko.",
+        ),
+      });
+      void qc.invalidateQueries({ queryKey: ["web-rooms", property?.id] });
+      void qc.invalidateQueries({ queryKey: ["web-stays", property?.id] });
+      void qc.invalidateQueries({ queryKey: ["web-folio", property?.id] });
+    },
+    onError: (error) =>
+      setFeedback({
+        message:
+          error instanceof Error
+            ? error.message
+            : tr("The update failed.", "Mabadiliko hayakufanikiwa."),
+        error: true,
+      }),
+  });
+  const run = (input: Action, done?: () => void) => {
+    setFeedback(null);
+    mutation.mutate(input, { onSuccess: done });
+  };
+  const signOutNow = async () => {
+    await signOut();
+    qc.clear();
+    setSelectedId("");
+    setPropertyId("");
+  };
+  const items = stays.data?.reservations ?? [];
+  const roomItems = rooms.data?.rooms ?? [];
+  const selected = items.find((item) => item.id === selectedId);
+  const day = today();
+  const arrivals = items.filter(
+    (item) => item.arrival.slice(0, 10) === day && item.status === "reserved",
+  );
+  const departures = items.filter(
+    (item) => item.departure.slice(0, 10) === day && item.status === "inhouse",
+  );
+  const inhouse = items.filter((item) => item.status === "inhouse");
+  const ready = roomItems.filter(
+    (item) => item.housekeeping_status === "ready" && !item.blocked_reason,
+  );
+  const needsAttention = roomItems.filter(
+    (item) => item.housekeeping_status !== "ready" || !!item.blocked_reason,
+  );
+  const status = (value: string) =>
+    ({
+      reserved: tr("Reserved", "Imehifadhiwa"),
+      inhouse: tr("In house", "Anaishi"),
+      departed: tr("Departed", "Ameondoka"),
+      cancelled: tr("Cancelled", "Imeghairiwa"),
+      ready: tr("Ready", "Tayari"),
+      dirty: tr("Needs cleaning", "Inahitaji usafi"),
+      inspect: tr("Inspect", "Kagua"),
+    })[value as Reservation["status"]] ?? value;
+  const showStay = (id: string) => {
+    setSelectedId(id);
+    setNewBooking(false);
+    setPage("reservations");
+  };
+  const section = (title: string, subtitle?: string) => (
+    <div className="ks-heading">
+      <div>
+        <h2>{title}</h2>
+        {subtitle && <p>{subtitle}</p>}
+      </div>
+    </div>
+  );
+
+  if (!isLoaded)
+    return (
+      <div className="ks-centered" role="status">
+        {tr("Opening your workspace…", "Tunafungua sehemu yako ya kazi…")}
+      </div>
+    );
+  if (!isSignedIn)
+    return (
+      <div className="ks-auth">
+        <div className="ks-auth-intro">
+          <div className="ks-wordmark">
+            karibu<span>.</span>
+          </div>
+          <div className="ks-auth-copy">
+            <span className="ks-eyebrow">
+              {tr(
+                "A calmer way to run your hotel",
+                "Njia tulivu ya kusimamia hoteli",
+              )}
+            </span>
+            <h1>
+              {tr(
+                "Every stay, thoughtfully managed.",
+                "Kila ukaaji, unasimamiwa kwa umakini.",
+              )}
+            </h1>
+            <p>
+              {tr(
+                "A single place for the front desk, rooms, and the day ahead.",
+                "Sehemu moja ya mapokezi, vyumba na shughuli za leo.",
+              )}
+            </p>
+          </div>
+          <div className="ks-auth-foot">
+            {tr(
+              "Built for Tanzania Mainland and Zanzibar",
+              "Imeundwa kwa Tanzania Bara na Zanzibar",
+            )}
+          </div>
+        </div>
+        <div className="ks-auth-form">
+          <div className="ks-auth-form-inner">
+            <div className="ks-language" aria-label={tr("Language", "Lugha")}>
+              {(["en", "sw"] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={locale === value}
+                  onClick={() => useHotel.getState().setLocale(value)}
+                >
+                  {value === "en" ? "English" : "Kiswahili"}
+                </button>
+              ))}
+            </div>
+            <span className="ks-eyebrow">
+              {tr("Staff access", "Ufikiaji wa wafanyakazi")}
+            </span>
+            <h2>{tr("Welcome back", "Karibu tena")}</h2>
+            <p>
+              {tr(
+                "Sign in with your hotel account to continue.",
+                "Ingia kwa akaunti yako ya hoteli ili kuendelea.",
+              )}
+            </p>
+            <div className="ks-clerk">
+              <SignIn />
+            </div>
+            <p className="ks-auth-note">
+              {tr(
+                "Access is granted by your hotel administrator.",
+                "Ufikiaji unatolewa na msimamizi wa hoteli yako.",
+              )}
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  if (me.isPending)
+    return (
+      <div className="ks-centered" role="status">
+        {tr("Loading your properties…", "Tunapakia hoteli zako…")}
+      </div>
+    );
+  if (me.error)
+    return (
+      <div className="ks-centered ks-error">
+        <h1>{tr("Connection problem", "Tatizo la muunganisho")}</h1>
+        <p>{String(me.error)}</p>
+        <button className="ks-button" onClick={() => void me.refetch()}>
+          {tr("Try again", "Jaribu tena")}
+        </button>
+      </div>
+    );
+  if (!property)
+    return (
+      <div className="ks-centered ks-error">
+        <div className="ks-wordmark">
+          karibu<span>.</span>
+        </div>
+        <h1>{tr("Hotel access pending", "Ufikiaji wa hoteli unasubiri")}</h1>
+        <p>
+          {tr(
+            "Your account has no hotel assignment yet. Ask your administrator for access.",
+            "Akaunti yako bado haijapewa hoteli. Muombe msimamizi akupe ufikiaji.",
+          )}
+        </p>
+        <button className="ks-button" onClick={() => void signOutNow()}>
+          {tr("Sign out", "Toka")}
+        </button>
+      </div>
+    );
+
+  return (
+    <div className="ks-app">
+      <aside className="ks-sidebar">
+        <div className="ks-brand">
+          <div className="ks-wordmark">
+            karibu<span>.</span>
+          </div>
+          <div className="ks-brand-label">
+            {tr("Hotel workspace", "Sehemu ya kazi ya hoteli")}
+          </div>
+        </div>
+        <div className="ks-property">
+          <span className="ks-property-mark">K</span>
+          <div>
+            <strong>{property.name}</strong>
+            <small>
+              {property.jurisdiction === "zanzibar"
+                ? "Zanzibar"
+                : "Tanzania Mainland"}
+            </small>
+          </div>
+        </div>
+        <nav
+          aria-label={tr("Main navigation", "Urambazaji mkuu")}
+          className="ks-nav"
+        >
+          {(["today", "reservations", "rooms", "finance"] as const)
+            .filter((value) => value !== "finance" || canFinance)
+            .map((value) => {
+              const labels = {
+                today: tr("Today", "Leo"),
+                reservations: tr("Reservations", "Nafasi"),
+                rooms: tr("Rooms", "Vyumba"),
+                finance: tr("Folio & payments", "Hesabu na malipo"),
+              };
+              const marks = {
+                today: "◫",
+                reservations: "▦",
+                rooms: "▤",
+                finance: "◉",
+              };
+              return (
+                <button
+                  type="button"
+                  key={value}
+                  className={page === value ? "ks-nav-active" : ""}
+                  aria-current={page === value ? "page" : undefined}
+                  onClick={() => {
+                    setPage(value);
+                    setNewBooking(false);
+                    setSelectedId("");
+                  }}
+                >
+                  <span aria-hidden="true">{marks[value]}</span>
+                  {labels[value]}
+                </button>
+              );
+            })}
+        </nav>
+        <div className="ks-sidebar-bottom">
+          <div className="ks-service-note">
+            <span className="ks-service-dot" />
+            {tr("Private staff workspace", "Sehemu binafsi ya wafanyakazi")}
+          </div>
+          <button type="button" onClick={() => void signOutNow()}>
+            {tr("Sign out", "Toka")}
+          </button>
+        </div>
+      </aside>
+      <div className="ks-main">
+        <header className="ks-topbar">
+          <div className="ks-mobile-brand">
+            karibu<span>.</span>
+          </div>
+          <div className="ks-breadcrumb">
+            {property.name} <span>/</span>{" "}
+            {
+              {
+                today: tr("Today", "Leo"),
+                reservations: tr("Reservations", "Nafasi"),
+                rooms: tr("Rooms", "Vyumba"),
+                finance: tr("Folio & payments", "Hesabu na malipo"),
+              }[page]
+            }
+          </div>
+          <div className="ks-top-actions">
+            {me.data && me.data.properties.length > 1 && (
+              <label className="ks-property-select">
+                <span className="ks-sr-only">{tr("Property", "Hoteli")}</span>
+                <select
+                  value={property.id}
+                  onChange={(event) => {
+                    setPropertyId(event.target.value);
+                    setSelectedId("");
+                  }}
+                >
+                  {me.data.properties.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <div className="ks-language" aria-label={tr("Language", "Lugha")}>
+              {(["en", "sw"] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={locale === value}
+                  onClick={() => useHotel.getState().setLocale(value)}
+                >
+                  {value === "en" ? "EN" : "SW"}
+                </button>
+              ))}
+            </div>
+            <span className="ks-role">
+              {property.role.replaceAll("_", " ")}
+            </span>
+            <button
+              className="ks-top-signout"
+              type="button"
+              onClick={() => void signOutNow()}
+            >
+              {tr("Sign out", "Toka")}
+            </button>
+          </div>
+        </header>
+        <main className="ks-content">
+          {feedback && (
+            <div
+              role={feedback.error ? "alert" : "status"}
+              className={`ks-feedback ${feedback.error ? "ks-feedback-error" : ""}`}
+            >
+              {feedback.message}
+              <button
+                type="button"
+                onClick={() => setFeedback(null)}
+                aria-label={tr("Dismiss message", "Funga ujumbe")}
+              >
+                ×
+              </button>
+            </div>
+          )}
+          {page === "today" && (
+            <>
+              <div className="ks-page-head">
+                <div>
+                  <span className="ks-eyebrow">
+                    {new Intl.DateTimeFormat(
+                      locale === "sw" ? "sw-TZ" : "en-TZ",
+                      {
+                        weekday: "long",
+                        day: "numeric",
+                        month: "long",
+                        timeZone: "Africa/Dar_es_Salaam",
+                      },
+                    ).format(new Date())}
+                  </span>
+                  <h1>{tr("A clear view of today.", "Muhtasari wa leo.")}</h1>
+                  <p>
+                    {tr(
+                      "The work that needs your attention at",
+                      "Kazi zinazohitaji umakini wako katika",
+                    )}{" "}
+                    {property.name}.
+                  </p>
+                </div>
+                {canDesk && (
+                  <button
+                    className="ks-button"
+                    type="button"
+                    onClick={() => {
+                      setPage("reservations");
+                      setNewBooking(true);
+                    }}
+                  >
+                    {tr("New reservation", "Nafasi mpya")}{" "}
+                    <span aria-hidden="true">↗</span>
+                  </button>
+                )}
+              </div>
+              <div className="ks-metrics">
+                <Metric
+                  label={tr("Arrivals", "Wanaowasili")}
+                  value={arrivals.length}
+                  note={tr("Expected today", "Wanatarajiwa leo")}
+                />
+                <Metric
+                  label={tr("In house", "Waliopo hoteli")}
+                  value={inhouse.length}
+                  note={tr("Current stays", "Wanaokaa sasa")}
+                />
+                <Metric
+                  label={tr("Departures", "Wanaoondoka")}
+                  value={departures.length}
+                  note={tr("Due today", "Wanaotarajiwa leo")}
+                />
+                <Metric
+                  label={tr("Rooms ready", "Vyumba tayari")}
+                  value={`${ready.length}/${roomItems.length}`}
+                  note={tr("Available for arrival", "Tayari kwa wageni")}
+                />
+              </div>
+              <div className="ks-two-col">
+                <section className="ks-panel">
+                  {section(
+                    tr("Today's arrivals", "Wanaowasili leo"),
+                    tr(
+                      "Prepare the room before check-in",
+                      "Andaa chumba kabla ya kumpokea mgeni",
+                    ),
+                  )}
+                  {!canViewGuests ? (
+                    <Empty>
+                      {tr(
+                        "Your role manages room readiness. Guest details are restricted.",
+                        "Jukumu lako linasimamia hali ya vyumba. Taarifa za wageni zimezuiwa.",
+                      )}
+                    </Empty>
+                  ) : stays.isPending ? (
+                    <Loading />
+                  ) : stays.error ? (
+                    <ErrorText message={String(stays.error)} />
+                  ) : arrivals.length ? (
+                    arrivals.map((item) => (
+                      <StayRow
+                        key={item.id}
+                        item={item}
+                        date={date}
+                        status={status}
+                        onClick={() => showStay(item.id)}
+                      />
+                    ))
+                  ) : (
+                    <Empty>
+                      {tr(
+                        "No arrivals scheduled today.",
+                        "Hakuna wageni wanaotarajiwa leo.",
+                      )}
+                    </Empty>
+                  )}
+                </section>
+                <section className="ks-panel">
+                  {section(
+                    tr("Room attention", "Vyumba vinavyohitaji kazi"),
+                    tr(
+                      "Keep the next arrival moving",
+                      "Weka vyumba tayari kwa wageni",
+                    ),
+                  )}
+                  {rooms.isPending ? (
+                    <Loading />
+                  ) : rooms.error ? (
+                    <ErrorText message={String(rooms.error)} />
+                  ) : needsAttention.length ? (
+                    needsAttention.slice(0, 6).map((room) => (
+                      <button
+                        type="button"
+                        className="ks-list-row"
+                        key={room.id}
+                        onClick={() => setPage("rooms")}
+                      >
+                        <span className="ks-room-number">{room.number}</span>
+                        <span className="ks-list-main">
+                          <strong>{room.room_type}</strong>
+                          <small>
+                            {room.blocked_reason ||
+                              status(room.housekeeping_status)}
+                          </small>
+                        </span>
+                        <Status
+                          value={
+                            room.blocked_reason
+                              ? "blocked"
+                              : room.housekeeping_status
+                          }
+                          label={
+                            room.blocked_reason
+                              ? tr("Blocked", "Kimezuiwa")
+                              : status(room.housekeeping_status)
+                          }
+                        />
+                      </button>
+                    ))
+                  ) : (
+                    <Empty>
+                      {tr("All rooms are ready.", "Vyumba vyote viko tayari.")}
+                    </Empty>
+                  )}
+                </section>
+              </div>
+            </>
+          )}
+
+          {page === "reservations" && (
+            <>
+              <div className="ks-page-head">
+                <div>
+                  <span className="ks-eyebrow">
+                    {tr("Front desk", "Mapokezi")}
+                  </span>
+                  <h1>{tr("Reservations", "Nafasi")}</h1>
+                  <p>
+                    {tr(
+                      "Manage arrivals, stays and departures in one place.",
+                      "Simamia kuwasili, ukaaji na kuondoka sehemu moja.",
+                    )}
+                  </p>
+                </div>
+                {canDesk && (
+                  <button
+                    className="ks-button"
+                    onClick={() => {
+                      setNewBooking(true);
+                      setSelectedId("");
+                    }}
+                  >
+                    {tr("New reservation", "Nafasi mpya")}{" "}
+                    <span aria-hidden="true">+</span>
+                  </button>
+                )}
+              </div>
+              <div
+                className={`ks-workspace ${newBooking || selected ? "ks-workspace-detail" : ""}`}
+              >
+                <section className="ks-panel">
+                  {section(
+                    tr(
+                      "Upcoming & recent stays",
+                      "Ukaaji ujao na wa hivi karibuni",
+                    ),
+                    tr(
+                      "From the past week through the next 90 days",
+                      "Kuanzia wiki iliyopita hadi siku 90 zijazo",
+                    ),
+                  )}
+                  {!canViewGuests ? (
+                    <Empty>
+                      {tr(
+                        "Guest details are restricted for your role.",
+                        "Taarifa za wageni zimezuiwa kwa jukumu lako.",
+                      )}
+                    </Empty>
+                  ) : stays.isPending ? (
+                    <Loading />
+                  ) : stays.error ? (
+                    <ErrorText message={String(stays.error)} />
+                  ) : items.length ? (
+                    items.map((item) => (
+                      <StayRow
+                        key={item.id}
+                        item={item}
+                        date={date}
+                        status={status}
+                        onClick={() => showStay(item.id)}
+                        selected={item.id === selectedId}
+                      />
+                    ))
+                  ) : (
+                    <Empty>
+                      {tr(
+                        "No reservations yet. Add a room, then create the first reservation.",
+                        "Hakuna nafasi bado. Ongeza chumba, kisha weka nafasi ya kwanza.",
+                      )}
+                    </Empty>
+                  )}
+                </section>
+                {newBooking && canDesk && (
+                  <section className="ks-panel ks-detail">
+                    <div className="ks-panel-top">
+                      <h2>{tr("New reservation", "Nafasi mpya")}</h2>
+                      <button
+                        type="button"
+                        onClick={() => setNewBooking(false)}
+                        aria-label={tr("Close", "Funga")}
+                      >
+                        ×
+                      </button>
+                    </div>
+                    <form
+                      className="ks-form"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const body = {
+                          room_id: roomId,
+                          guest_name: guestName.trim(),
+                          guest_email: guestEmail.trim() || null,
+                          arrival,
+                          departure,
+                          adults: Number(adults),
+                          source: "direct",
+                          guest_locale: locale,
+                        };
+                        const fingerprint = JSON.stringify(body);
+                        if (bookingAttempt.current?.body !== fingerprint)
+                          bookingAttempt.current = {
+                            body: fingerprint,
+                            key: newKey(),
+                          };
+                        run(
+                          {
+                            path: `${base}/reservations`,
+                            method: "POST",
+                            requestKey: bookingAttempt.current.key,
+                            body,
+                          },
+                          () => {
+                            bookingAttempt.current = null;
+                            setNewBooking(false);
+                            setGuestName("");
+                            setGuestEmail("");
+                            setRoomId("");
+                          },
+                        );
+                      }}
+                    >
+                      <label>
+                        {tr("Guest name", "Jina la mgeni")}
+                        <input
+                          required
+                          minLength={2}
+                          maxLength={200}
+                          value={guestName}
+                          onChange={(e) => setGuestName(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        {tr("Email (optional)", "Barua pepe (si lazima)")}
+                        <input
+                          type="email"
+                          value={guestEmail}
+                          onChange={(e) => setGuestEmail(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        {tr("Room", "Chumba")}
+                        <select
+                          required
+                          value={roomId}
+                          onChange={(e) => setRoomId(e.target.value)}
+                        >
+                          <option value="">
+                            {tr("Select a room", "Chagua chumba")}
+                          </option>
+                          {roomItems
+                            .filter((room) => !room.blocked_reason)
+                            .map((room) => (
+                              <option key={room.id} value={room.id}>
+                                {room.number} · {room.room_type} ·{" "}
+                                {money(room.nightly_rate_tzs)}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                      <div className="ks-form-pair">
+                        <label>
+                          {tr("Arrival", "Kuwasili")}
+                          <input
+                            type="date"
+                            required
+                            value={arrival}
+                            onChange={(e) => setArrival(e.target.value)}
+                          />
+                        </label>
+                        <label>
+                          {tr("Departure", "Kuondoka")}
+                          <input
+                            type="date"
+                            required
+                            min={plusDays(arrival, 1)}
+                            value={departure}
+                            onChange={(e) => setDeparture(e.target.value)}
+                          />
+                        </label>
+                      </div>
+                      <label>
+                        {tr("Adults", "Watu wazima")}
+                        <input
+                          type="number"
+                          min="1"
+                          max="20"
+                          required
+                          value={adults}
+                          onChange={(e) => setAdults(e.target.value)}
+                        />
+                      </label>
+                      <div className="ks-form-note">
+                        {tr(
+                          "The room charge is recorded in TZS. Taxes and fiscal receipts are not configured.",
+                          "Gharama ya chumba inaandikwa kwa TZS. Kodi na risiti za fedha bado hazijawekwa.",
+                        )}
+                      </div>
+                      <button
+                        className="ks-button"
+                        type="submit"
+                        disabled={
+                          mutation.isPending || !roomId || departure <= arrival
+                        }
+                      >
+                        {mutation.isPending
+                          ? tr("Saving…", "Inahifadhi…")
+                          : tr("Reserve room", "Weka nafasi")}
+                      </button>
+                    </form>
+                  </section>
+                )}
+                {selected && !newBooking && (
+                  <section className="ks-panel ks-detail">
+                    <div className="ks-panel-top">
+                      <div>
+                        <span className="ks-eyebrow">
+                          {tr("Guest stay", "Ukaaji wa mgeni")}
+                        </span>
+                        <h2>{selected.guest_name}</h2>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedId("")}
+                        aria-label={tr("Close details", "Funga taarifa")}
+                      >
+                        ×
+                      </button>
+                    </div>
+                    <Status
+                      value={selected.status}
+                      label={status(selected.status)}
+                    />
+                    <div className="ks-facts">
+                      <div>
+                        <small>{tr("Room", "Chumba")}</small>
+                        <strong>{selected.room_number}</strong>
+                      </div>
+                      <div>
+                        <small>{tr("Arrival", "Kuwasili")}</small>
+                        <strong>{date(selected.arrival)}</strong>
+                      </div>
+                      <div>
+                        <small>{tr("Departure", "Kuondoka")}</small>
+                        <strong>{date(selected.departure)}</strong>
+                      </div>
+                      <div>
+                        <small>{tr("Balance", "Salio")}</small>
+                        <strong>{money(selected.balance_tzs)}</strong>
+                      </div>
+                    </div>
+                    {canDesk && selected.status === "reserved" && (
+                      <button
+                        className="ks-button"
+                        disabled={mutation.isPending}
+                        onClick={() =>
+                          run({
+                            path: `${base}/reservations/${selected.id}/check-in`,
+                            method: "POST",
+                          })
+                        }
+                      >
+                        {tr("Check in", "Mpokee mgeni")}
+                      </button>
+                    )}
+                    {canDesk && selected.status === "inhouse" && (
+                      <button
+                        className="ks-button"
+                        disabled={
+                          mutation.isPending ||
+                          Number(selected.balance_tzs) !== 0
+                        }
+                        onClick={() =>
+                          run({
+                            path: `${base}/reservations/${selected.id}/check-out`,
+                            method: "POST",
+                          })
+                        }
+                      >
+                        {tr("Check out", "Muondoe mgeni")}
+                      </button>
+                    )}
+                    {selected.status === "inhouse" &&
+                      Number(selected.balance_tzs) !== 0 && (
+                        <p className="ks-hint">
+                          {tr(
+                            "Clear the balance before check-out.",
+                            "Lipa salio kabla ya kuondoka.",
+                          )}
+                        </p>
+                      )}
+                    <div className="ks-divider" />
+                    <h3>{tr("Folio", "Hesabu ya mgeni")}</h3>
+                    {folio.isPending ? (
+                      <Loading />
+                    ) : folio.error ? (
+                      <ErrorText message={String(folio.error)} />
+                    ) : (
+                      folio.data?.entries.map((entry) => (
+                        <div className="ks-folio-row" key={entry.id}>
+                          <span>
+                            {entry.description}
+                            <small>{entry.kind.replaceAll("_", " ")}</small>
+                          </span>
+                          <strong>{money(entry.amount_tzs)}</strong>
+                        </div>
+                      ))
+                    )}
+                    {canFinance &&
+                      ["reserved", "inhouse"].includes(selected.status) &&
+                      Number(selected.balance_tzs) > 0 && (
+                        <form
+                          className="ks-form ks-payment"
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            const body = {
+                              amount_tzs: Number(paymentAmount),
+                              method: paymentMethod,
+                            };
+                            const fingerprint = `${selected.id}:${JSON.stringify(body)}`;
+                            if (paymentAttempt.current?.body !== fingerprint)
+                              paymentAttempt.current = {
+                                body: fingerprint,
+                                key: newKey(),
+                              };
+                            run(
+                              {
+                                path: `${base}/reservations/${selected.id}/payments`,
+                                method: "POST",
+                                requestKey: paymentAttempt.current.key,
+                                body,
+                              },
+                              () => {
+                                paymentAttempt.current = null;
+                                setPaymentAmount("");
+                              },
+                            );
+                          }}
+                        >
+                          <h3>
+                            {tr(
+                              "Record an external payment",
+                              "Andika malipo ya nje",
+                            )}
+                          </h3>
+                          <p className="ks-hint">
+                            {tr(
+                              "This records money already received; it does not charge a card or wallet.",
+                              "Hii inaandika malipo yaliyopokelewa; haitozi kadi au pochi.",
+                            )}
+                          </p>
+                          <label>
+                            {tr("Amount (TZS)", "Kiasi (TZS)")}
+                            <input
+                              type="number"
+                              min="1"
+                              max={Number(selected.balance_tzs)}
+                              step="1"
+                              required
+                              value={paymentAmount}
+                              onChange={(e) => setPaymentAmount(e.target.value)}
+                            />
+                          </label>
+                          <label>
+                            {tr("Method", "Njia")}
+                            <select
+                              value={paymentMethod}
+                              onChange={(e) => setPaymentMethod(e.target.value)}
+                            >
+                              <option value="cash">
+                                {tr("Cash", "Taslimu")}
+                              </option>
+                              <option value="bank_transfer">
+                                {tr("Bank transfer", "Uhamisho wa benki")}
+                              </option>
+                              <option value="mobile_money">
+                                {tr("Mobile money", "Pesa kwa simu")}
+                              </option>
+                              <option value="card_external">
+                                {tr("External card", "Kadi ya nje")}
+                              </option>
+                            </select>
+                          </label>
+                          <button
+                            className="ks-button"
+                            type="submit"
+                            disabled={
+                              mutation.isPending ||
+                              !Number.isSafeInteger(Number(paymentAmount)) ||
+                              Number(paymentAmount) <= 0 ||
+                              Number(paymentAmount) >
+                                Number(selected.balance_tzs)
+                            }
+                          >
+                            {tr("Record payment", "Andika malipo")}
+                          </button>
+                        </form>
+                      )}
+                  </section>
+                )}
+              </div>
+            </>
+          )}
+
+          {page === "rooms" && (
+            <>
+              <div className="ks-page-head">
+                <div>
+                  <span className="ks-eyebrow">
+                    {tr("Housekeeping", "Usafi wa vyumba")}
+                  </span>
+                  <h1>{tr("Room readiness", "Hali ya vyumba")}</h1>
+                  <p>
+                    {tr(
+                      "A clear handoff between the front desk and housekeeping.",
+                      "Makabidhiano ya wazi kati ya mapokezi na usafi.",
+                    )}
+                  </p>
+                </div>
+                {canManage && (
+                  <button
+                    className="ks-button"
+                    onClick={() => setNewRoom((value) => !value)}
+                  >
+                    {tr("Add room", "Ongeza chumba")}{" "}
+                    <span aria-hidden="true">+</span>
+                  </button>
+                )}
+              </div>
+              {newRoom && canManage && (
+                <section className="ks-panel ks-inline-form">
+                  <h2>{tr("Add a room", "Ongeza chumba")}</h2>
+                  <form
+                    className="ks-form"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      run(
+                        {
+                          path: `${base}/rooms`,
+                          method: "POST",
+                          body: {
+                            number: roomNumber.trim(),
+                            room_type: roomType.trim(),
+                            nightly_rate_tzs: Number(roomRate),
+                          },
+                        },
+                        () => {
+                          setNewRoom(false);
+                          setRoomNumber("");
+                          setRoomType("");
+                          setRoomRate("");
+                        },
+                      );
+                    }}
+                  >
+                    <label>
+                      {tr("Room number", "Namba ya chumba")}
+                      <input
+                        required
+                        maxLength={32}
+                        value={roomNumber}
+                        onChange={(e) => setRoomNumber(e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      {tr("Room type", "Aina ya chumba")}
+                      <input
+                        required
+                        maxLength={100}
+                        value={roomType}
+                        onChange={(e) => setRoomType(e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      {tr("Nightly rate (TZS)", "Bei kwa usiku (TZS)")}
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        required
+                        value={roomRate}
+                        onChange={(e) => setRoomRate(e.target.value)}
+                      />
+                    </label>
+                    <button
+                      className="ks-button"
+                      type="submit"
+                      disabled={
+                        mutation.isPending ||
+                        !Number.isSafeInteger(Number(roomRate)) ||
+                        Number(roomRate) <= 0
+                      }
+                    >
+                      {tr("Save room", "Hifadhi chumba")}
+                    </button>
+                  </form>
+                </section>
+              )}
+              {rooms.isPending ? (
+                <Loading />
+              ) : rooms.error ? (
+                <ErrorText message={String(rooms.error)} />
+              ) : roomItems.length ? (
+                <div className="ks-room-grid">
+                  {roomItems.map((room) => (
+                    <section className="ks-panel ks-room-card" key={room.id}>
+                      <div className="ks-room-card-head">
+                        <span className="ks-room-number">{room.number}</span>
+                        <Status
+                          value={
+                            room.blocked_reason
+                              ? "blocked"
+                              : room.housekeeping_status
+                          }
+                          label={
+                            room.blocked_reason
+                              ? tr("Blocked", "Kimezuiwa")
+                              : status(room.housekeeping_status)
+                          }
+                        />
+                      </div>
+                      <h2>{room.room_type}</h2>
+                      <p>
+                        {money(room.nightly_rate_tzs)}{" "}
+                        <span>{tr("per night", "kwa usiku")}</span>
+                      </p>
+                      {room.blocked_reason && (
+                        <div className="ks-blocked">{room.blocked_reason}</div>
+                      )}
+                      {canHousekeep && (
+                        <div className="ks-status-actions">
+                          {(["ready", "dirty", "inspect"] as const).map(
+                            (value) => (
+                              <button
+                                key={value}
+                                type="button"
+                                aria-pressed={
+                                  room.housekeeping_status === value
+                                }
+                                disabled={
+                                  mutation.isPending ||
+                                  room.housekeeping_status === value
+                                }
+                                onClick={() =>
+                                  run({
+                                    path: `${base}/rooms/${room.id}`,
+                                    method: "PATCH",
+                                    body: { housekeeping_status: value },
+                                  })
+                                }
+                              >
+                                {status(value)}
+                              </button>
+                            ),
+                          )}
+                        </div>
+                      )}
+                    </section>
+                  ))}
+                </div>
+              ) : (
+                <section className="ks-panel">
+                  <Empty>
+                    {tr(
+                      "No rooms yet. Add the first room to begin.",
+                      "Hakuna vyumba bado. Ongeza chumba cha kwanza ili kuanza.",
+                    )}
+                  </Empty>
+                </section>
+              )}
+            </>
+          )}
+
+          {page === "finance" && canFinance && (
+            <>
+              <div className="ks-page-head">
+                <div>
+                  <span className="ks-eyebrow">
+                    {tr("Money records", "Rekodi za fedha")}
+                  </span>
+                  <h1>{tr("Folio & payments", "Hesabu na malipo")}</h1>
+                  <p>
+                    {tr(
+                      "Review open balances and record payments received outside Karibu.",
+                      "Kagua salio na andika malipo yaliyopokelewa nje ya Karibu.",
+                    )}
+                  </p>
+                </div>
+              </div>
+              <section className="ks-panel">
+                {section(
+                  tr("Open balances", "Salio zilizopo"),
+                  tr(
+                    "Select a stay to review its folio",
+                    "Chagua ukaaji ili kuona hesabu yake",
+                  ),
+                )}
+                {stays.isPending ? (
+                  <Loading />
+                ) : stays.error ? (
+                  <ErrorText message={String(stays.error)} />
+                ) : items.filter(
+                    (item) =>
+                      Number(item.balance_tzs) > 0 &&
+                      ["reserved", "inhouse"].includes(item.status),
+                  ).length ? (
+                  items
+                    .filter(
+                      (item) =>
+                        Number(item.balance_tzs) > 0 &&
+                        ["reserved", "inhouse"].includes(item.status),
+                    )
+                    .map((item) => (
+                      <button
+                        className="ks-list-row"
+                        type="button"
+                        key={item.id}
+                        onClick={() => showStay(item.id)}
+                      >
+                        <span className="ks-list-main">
+                          <strong>{item.guest_name}</strong>
+                          <small>
+                            {tr("Room", "Chumba")} {item.room_number} ·{" "}
+                            {date(item.arrival)}–{date(item.departure)}
+                          </small>
+                        </span>
+                        <strong>{money(item.balance_tzs)}</strong>
+                        <span aria-hidden="true">→</span>
+                      </button>
+                    ))
+                ) : (
+                  <Empty>
+                    {tr(
+                      "No open balances in this period.",
+                      "Hakuna salio katika kipindi hiki.",
+                    )}
+                  </Empty>
+                )}
+              </section>
+            </>
+          )}
+        </main>
+        <footer className="ks-footer">
+          {tr(
+            "Karibu Stay · Staff workspace",
+            "Karibu Stay · Sehemu ya kazi ya wafanyakazi",
+          )}{" "}
+          <span>
+            {tr(
+              "All times Tanzania (EAT)",
+              "Nyakati zote ni za Tanzania (EAT)",
+            )}
+          </span>
+        </footer>
+      </div>
+      <nav
+        className="ks-mobile-nav"
+        aria-label={tr("Main navigation", "Urambazaji mkuu")}
+      >
+        {(["today", "reservations", "rooms", "finance"] as const)
+          .filter((value) => value !== "finance" || canFinance)
+          .map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-current={page === value ? "page" : undefined}
+              onClick={() => {
+                setPage(value);
+                setSelectedId("");
+                setNewBooking(false);
+              }}
+            >
+              {
+                {
+                  today: tr("Today", "Leo"),
+                  reservations: tr("Stays", "Nafasi"),
+                  rooms: tr("Rooms", "Vyumba"),
+                  finance: tr("Folio", "Hesabu"),
+                }[value]
+              }
+            </button>
+          ))}
+      </nav>
+    </div>
+  );
+}
+
+function Metric({
+  label,
+  value,
+  note,
+}: {
+  label: string;
+  value: string | number;
+  note: string;
+}) {
+  return (
+    <div className="ks-metric">
+      <span>{label}</span>
+      <strong>{value}</strong>
+      <small>{note}</small>
+    </div>
+  );
+}
+function Status({ value, label }: { value: string; label: string }) {
+  return <span className={`ks-status ks-status-${value}`}>{label}</span>;
+}
+function StayRow({
+  item,
+  date,
+  status,
+  onClick,
+  selected,
+}: {
+  item: Reservation;
+  date: (value: string) => string;
+  status: (value: string) => string;
+  onClick: () => void;
+  selected?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className={`ks-list-row ${selected ? "ks-list-row-selected" : ""}`}
+      onClick={onClick}
+    >
+      <span className="ks-room-number">{item.room_number}</span>
+      <span className="ks-list-main">
+        <strong>{item.guest_name}</strong>
+        <small>
+          {date(item.arrival)} – {date(item.departure)}
+        </small>
+      </span>
+      <Status value={item.status} label={status(item.status)} />
+      <span className="ks-row-arrow" aria-hidden="true">
+        →
+      </span>
+    </button>
+  );
+}
+function Empty({ children }: { children: React.ReactNode }) {
+  return <p className="ks-empty">{children}</p>;
+}
+function Loading() {
+  return (
+    <div className="ks-loading" role="status">
+      <span />
+      <span />
+      <span />
+    </div>
+  );
+}
+function ErrorText({ message }: { message: string }) {
+  return (
+    <p className="ks-error-text" role="alert">
+      {message}
+    </p>
+  );
+}
