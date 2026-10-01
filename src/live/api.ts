@@ -89,8 +89,8 @@ function translateError(code: string, sw: boolean) {
       "Chumba hiki kimehifadhiwa na mtu mwingine. Sasisha upatikanaji.",
     ],
     room_blocked: [
-      "The room is blocked for maintenance.",
-      "Chumba hiki kimezuiwa kwa matengenezo.",
+      "This room is not available for booking.",
+      "Chumba hiki hakipatikani kwa nafasi kwa sasa.",
     ],
     room_not_ready: [
       "Housekeeping must mark the room ready before check-in.",
