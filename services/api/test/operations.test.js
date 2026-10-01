@@ -7,28 +7,47 @@ import { Pool } from "pg";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl || !/karibu_ops_test_/.test(databaseUrl)) {
-  throw new Error("Integration tests require an isolated karibu_ops_test_ database");
+  throw new Error(
+    "Integration tests require an isolated karibu_ops_test_ database",
+  );
 }
 const db = new Pool({ connectionString: databaseUrl });
 const issuer = "https://test.clerk.accounts.dev";
-const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const { publicKey, privateKey } = generateKeyPairSync("rsa", {
+  modulusLength: 2048,
+});
 const publicPem = publicKey.export({ type: "spki", format: "pem" });
-const base64 = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+const base64 = (value) =>
+  Buffer.from(JSON.stringify(value)).toString("base64url");
 function token(sub) {
   const now = Math.floor(Date.now() / 1000);
   const data = `${base64({ alg: "RS256", typ: "JWT" })}.${base64({
-    iss: issuer, sub, sid: "sess_test", iat: now, nbf: now, exp: now + 300,
+    iss: issuer,
+    sub,
+    sid: "sess_test",
+    iat: now,
+    nbf: now,
+    exp: now + 300,
   })}`;
   return `${data}.${sign("RSA-SHA256", Buffer.from(data), privateKey).toString("base64url")}`;
 }
 let server, url, p1, p2, roomId, reservationId;
-async function request(path, sub, method = "GET", body, requestKey = randomUUID()) {
+async function request(
+  path,
+  sub,
+  method = "GET",
+  body,
+  requestKey = randomUUID(),
+) {
   const response = await fetch(url + path, {
     method,
     headers: {
       ...(sub ? { authorization: `Bearer ${token(sub)}` } : {}),
       ...(body ? { "content-type": "application/json" } : {}),
       ...(method === "POST" ? { "idempotency-key": requestKey } : {}),
+      ...(path.startsWith("/v1/public/") && method === "POST"
+        ? { "x-public-booking-token": "synthetic-test-token" }
+        : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
@@ -36,83 +55,766 @@ async function request(path, sub, method = "GET", body, requestKey = randomUUID(
 }
 before(async () => {
   const runId = randomUUID();
-  const org1 = (await db.query("INSERT INTO organizations (name) VALUES ($1) RETURNING id", [`Test Zanzibar ${runId}`])).rows[0].id;
-  const org2 = (await db.query("INSERT INTO organizations (name) VALUES ($1) RETURNING id", [`Test Mainland ${runId}`])).rows[0].id;
-  p1 = (await db.query("INSERT INTO properties (organization_id, name, jurisdiction) VALUES ($1,'Test Hotel','zanzibar') RETURNING id", [org1])).rows[0].id;
-  p2 = (await db.query("INSERT INTO properties (organization_id, name, jurisdiction) VALUES ($1,'Other Hotel','mainland') RETURNING id", [org2])).rows[0].id;
-  for (const [org, sub, role] of [[org1,"owner_test","owner"],[org1,"house_test","housekeeping"],
-    [org1,"finance_test","finance"],[org1,"desk_test","front_desk"],[org2,"other_test","owner"]]) {
-    await db.query("INSERT INTO staff_memberships (organization_id, identity_subject, role) VALUES ($1,$2,$3)", [org,sub,role]);
+  const org1 = (
+    await db.query(
+      "INSERT INTO organizations (name) VALUES ($1) RETURNING id",
+      [`Test Zanzibar ${runId}`],
+    )
+  ).rows[0].id;
+  const org2 = (
+    await db.query(
+      "INSERT INTO organizations (name) VALUES ($1) RETURNING id",
+      [`Test Mainland ${runId}`],
+    )
+  ).rows[0].id;
+  p1 = (
+    await db.query(
+      "INSERT INTO properties (organization_id, name, jurisdiction) VALUES ($1,'Test Hotel','zanzibar') RETURNING id",
+      [org1],
+    )
+  ).rows[0].id;
+  p2 = (
+    await db.query(
+      "INSERT INTO properties (organization_id, name, jurisdiction) VALUES ($1,'Other Hotel','mainland') RETURNING id",
+      [org2],
+    )
+  ).rows[0].id;
+  for (const [org, sub, role] of [
+    [org1, "owner_test", "owner"],
+    [org1, "house_test", "housekeeping"],
+    [org1, "finance_test", "finance"],
+    [org1, "desk_test", "front_desk"],
+    [org2, "other_test", "owner"],
+  ]) {
+    await db.query(
+      "INSERT INTO staff_memberships (organization_id, identity_subject, role) VALUES ($1,$2,$3)",
+      [org, sub, role],
+    );
   }
   const port = 39000 + Math.floor(Math.random() * 10000);
   url = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, ["src/server.js"], {
     cwd: new URL("../", import.meta.url),
-    env: { ...process.env, PORT: String(port), CLERK_JWT_KEY: publicPem, CLERK_ISSUER: issuer, ALLOWED_ORIGINS: "" },
+    env: {
+      ...process.env,
+      PORT: String(port),
+      CLERK_JWT_KEY: publicPem,
+      CLERK_ISSUER: issuer,
+      ALLOWED_ORIGINS: "",
+      PUBLIC_SITE_PUBLISHING_ENABLED: "true",
+      PUBLIC_INQUIRIES_ENABLED: "true",
+      PUBLIC_BOOKING_PROXY_TOKEN: "synthetic-test-token",
+    },
     stdio: "pipe",
   });
   for (let i = 0; i < 50; i++) {
-    try { if ((await fetch(url + "/ready")).ok) return; } catch {}
-    if (server.exitCode !== null) throw new Error("API exited before readiness");
+    try {
+      if ((await fetch(url + "/ready")).ok) return;
+    } catch {}
+    if (server.exitCode !== null)
+      throw new Error("API exited before readiness");
     await delay(100);
   }
   throw new Error("API did not become ready");
 });
 after(async () => {
-  if (server && server.exitCode === null) { server.kill("SIGTERM"); await new Promise((resolve) => server.once("exit", resolve)); }
+  if (server && server.exitCode === null) {
+    server.kill("SIGTERM");
+    await new Promise((resolve) => server.once("exit", resolve));
+  }
   await db.end();
 });
 
 test("deny unauthenticated, unassigned, and wrong-property staff", async () => {
   assert.equal((await request("/v1/me")).status, 401);
-  assert.deepEqual((await request("/v1/me", "stranger_test")).body.properties, []);
-  assert.equal((await request(`/v1/properties/${p1}/rooms`, "other_test")).status, 404);
+  assert.deepEqual(
+    (await request("/v1/me", "stranger_test")).body.properties,
+    [],
+  );
+  assert.equal(
+    (await request(`/v1/properties/${p1}/rooms`, "other_test")).status,
+    404,
+  );
 });
 test("enforce room roles and housekeeping", async () => {
-  assert.equal((await request(`/v1/properties/${p1}/rooms`, "house_test", "POST",
-    { number: "101", room_type: "Double", nightly_rate_tzs: 200000 })).status, 403);
-  const created = await request(`/v1/properties/${p1}/rooms`, "owner_test", "POST",
-    { number: "101", room_type: "Double", nightly_rate_tzs: 200000 });
+  assert.equal(
+    (
+      await request(`/v1/properties/${p1}/rooms`, "house_test", "POST", {
+        number: "101",
+        room_type: "Double",
+        nightly_rate_tzs: 200000,
+      })
+    ).status,
+    403,
+  );
+  const created = await request(
+    `/v1/properties/${p1}/rooms`,
+    "owner_test",
+    "POST",
+    { number: "101", room_type: "Double", nightly_rate_tzs: 200000 },
+  );
   assert.equal(created.status, 201);
   roomId = created.body.room.id;
-  assert.equal((await request(`/v1/properties/${p1}/rooms/${roomId}`, "house_test", "PATCH",
-    { blocked_reason: "maintenance" })).status, 403);
-  assert.equal((await request(`/v1/properties/${p1}/rooms/${roomId}`, "house_test", "PATCH",
-    { housekeeping_status: "dirty" })).status, 200);
-  assert.equal((await request(`/v1/properties/${p1}/reservations?from=2026-09-01&to=2026-10-01`, "house_test")).status, 403);
+  assert.equal(
+    (
+      await request(
+        `/v1/properties/${p1}/rooms/${roomId}`,
+        "house_test",
+        "PATCH",
+        { blocked_reason: "maintenance" },
+      )
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await request(
+        `/v1/properties/${p1}/rooms/${roomId}`,
+        "house_test",
+        "PATCH",
+        { housekeeping_status: "dirty" },
+      )
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await request(
+        `/v1/properties/${p1}/reservations?from=2026-09-01&to=2026-10-01`,
+        "house_test",
+      )
+    ).status,
+    403,
+  );
 });
 test("database rejects overlapping bookings and cross-property room references", async () => {
-  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Africa/Dar_es_Salaam" }).format(new Date());
-  const tomorrow = new Date(Date.parse(today) + 86400000).toISOString().slice(0, 10);
-  const input = { room_id: roomId, guest_name: "Test Guest", arrival: today, departure: tomorrow,
-    adults: 2, source: "direct", guest_locale: "sw" };
-  assert.equal((await request(`/v1/properties/${p2}/reservations`, "other_test", "POST", input)).status, 404);
+  const today = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Africa/Dar_es_Salaam",
+  }).format(new Date());
+  const tomorrow = new Date(Date.parse(today) + 86400000)
+    .toISOString()
+    .slice(0, 10);
+  const input = {
+    room_id: roomId,
+    guest_name: "Test Guest",
+    arrival: today,
+    departure: tomorrow,
+    adults: 2,
+    source: "direct",
+    guest_locale: "sw",
+  };
+  assert.equal(
+    (
+      await request(
+        `/v1/properties/${p2}/reservations`,
+        "other_test",
+        "POST",
+        input,
+      )
+    ).status,
+    404,
+  );
   const pair = await Promise.all([
     request(`/v1/properties/${p1}/reservations`, "desk_test", "POST", input),
     request(`/v1/properties/${p1}/reservations`, "desk_test", "POST", input),
   ]);
   assert.deepEqual(pair.map((item) => item.status).sort(), [201, 409]);
   reservationId = pair.find((item) => item.status === 201).body.reservation.id;
-  assert.equal(pair.find((item) => item.status === 409).body.error, "room_unavailable");
+  assert.equal(
+    pair.find((item) => item.status === 409).body.error,
+    "room_unavailable",
+  );
 });
 test("check-in, role-limited payment recording and check-out are auditable", async () => {
   const path = `/v1/properties/${p1}/reservations/${reservationId}`;
-  assert.equal((await request(path + "/check-in", "desk_test", "POST")).body.error, "room_not_ready");
-  assert.equal((await request(`/v1/properties/${p1}/rooms/${roomId}`, "house_test", "PATCH",
-    { housekeeping_status: "ready" })).status, 200);
-  assert.equal((await request(path + "/check-in", "desk_test", "POST")).status, 200);
-  assert.equal((await request(path + "/check-out", "desk_test", "POST")).body.error, "balance_due");
-  assert.equal((await request(path + "/payments", "desk_test", "POST", { amount_tzs: 200000, method: "cash" })).status, 403);
+  assert.equal(
+    (await request(path + "/check-in", "desk_test", "POST")).body.error,
+    "room_not_ready",
+  );
+  assert.equal(
+    (
+      await request(
+        `/v1/properties/${p1}/rooms/${roomId}`,
+        "house_test",
+        "PATCH",
+        { housekeeping_status: "ready" },
+      )
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await request(path + "/check-in", "desk_test", "POST")).status,
+    200,
+  );
+  assert.equal(
+    (await request(path + "/check-out", "desk_test", "POST")).body.error,
+    "balance_due",
+  );
+  assert.equal(
+    (
+      await request(path + "/payments", "desk_test", "POST", {
+        amount_tzs: 200000,
+        method: "cash",
+      })
+    ).status,
+    403,
+  );
   const paymentKey = randomUUID();
-  assert.equal((await request(path + "/payments", "finance_test", "POST", { amount_tzs: 100000, method: "cash" }, paymentKey)).status, 201);
-  assert.equal((await request(path + "/payments", "finance_test", "POST", { amount_tzs: 100000, method: "cash" }, paymentKey)).status, 409);
-  assert.equal((await request(path + "/payments", "finance_test", "POST", { amount_tzs: 100000, method: "cash" })).status, 201);
-  assert.equal((await request(path + "/check-out", "desk_test", "POST")).status, 200);
+  assert.equal(
+    (
+      await request(
+        path + "/payments",
+        "finance_test",
+        "POST",
+        { amount_tzs: 100000, method: "cash" },
+        paymentKey,
+      )
+    ).status,
+    201,
+  );
+  assert.equal(
+    (
+      await request(
+        path + "/payments",
+        "finance_test",
+        "POST",
+        { amount_tzs: 100000, method: "cash" },
+        paymentKey,
+      )
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await request(path + "/payments", "finance_test", "POST", {
+        amount_tzs: 100000,
+        method: "cash",
+      })
+    ).status,
+    201,
+  );
+  assert.equal(
+    (await request(path + "/check-out", "desk_test", "POST")).status,
+    200,
+  );
   const folio = await request(path + "/folio", "owner_test");
   assert.equal(folio.status, 200);
-  assert.equal(folio.body.entries.reduce((sum, entry) => sum + Number(entry.amount_tzs), 0), 0);
+  assert.equal(
+    folio.body.entries.reduce(
+      (sum, entry) => sum + Number(entry.amount_tzs),
+      0,
+    ),
+    0,
+  );
+  const paymentForPostStayRefund = folio.body.entries.find(
+    (entry) => entry.kind === "payment",
+  );
+  assert.equal(
+    (
+      await request(path + "/refunds", "finance_test", "POST", {
+        payment_entry_id: paymentForPostStayRefund.id,
+        amount_tzs: 50000,
+        reason: "Post-stay service recovery",
+        reference: "RF-POST-001",
+      })
+    ).status,
+    201,
+  );
+  const afterRefund = await request(path + "/folio", "owner_test");
+  assert.equal(
+    afterRefund.body.entries.reduce(
+      (sum, entry) => sum + Number(entry.amount_tzs),
+      0,
+    ),
+    0,
+  );
   const entryId = folio.body.entries[0].id;
-  await assert.rejects(db.query("DELETE FROM folio_entries WHERE id = $1", [entryId]), /append-only/);
-  const actions = await db.query("SELECT action FROM audit_events WHERE property_id = $1 ORDER BY created_at", [p1]);
+  await assert.rejects(
+    db.query("DELETE FROM folio_entries WHERE id = $1", [entryId]),
+    /append-only/,
+  );
+  const actions = await db.query(
+    "SELECT action FROM audit_events WHERE property_id = $1 ORDER BY created_at",
+    [p1],
+  );
   assert.ok(actions.rows.some((row) => row.action === "payment.recorded"));
+});
+
+const day = (offset) =>
+  new Date(
+    Date.parse(
+      new Intl.DateTimeFormat("sv-SE", {
+        timeZone: "Africa/Dar_es_Salaam",
+      }).format(new Date()),
+    ) +
+      offset * 86400000,
+  )
+    .toISOString()
+    .slice(0, 10);
+
+test("rate calendar snapshots, maintenance blocks, cancellation and refunds preserve the ledger", async () => {
+  const root = `/v1/properties/${p1}`;
+  const room = await request(root + "/rooms", "owner_test", "POST", {
+    number: "102",
+    room_type: "Suite",
+    nightly_rate_tzs: 250000,
+  });
+  assert.equal(room.status, 201);
+  const suiteId = room.body.room.id;
+  const plan = await request(root + "/rates", "owner_test", "POST", {
+    name: "Flexible suite",
+    room_type: "Suite",
+    nightly_rate_tzs: 300000,
+    min_nights: 1,
+    public_visible: true,
+  });
+  assert.equal(plan.status, 201);
+  const planId = plan.body.plan.id;
+  assert.equal(
+    (
+      await request(root + `/rates/${planId}/calendar`, "owner_test", "POST", {
+        stay_date: day(6),
+        nightly_rate_tzs: 350000,
+      })
+    ).status,
+    200,
+  );
+  const ticket = await request(root + "/maintenance", "owner_test", "POST", {
+    room_id: suiteId,
+    title: "Repair shower",
+    priority: "urgent",
+  });
+  assert.equal(ticket.status, 201);
+  const input = {
+    room_id: suiteId,
+    rate_plan_id: planId,
+    guest_name: "Synthetic Guest",
+    arrival: day(5),
+    departure: day(7),
+    adults: 2,
+    source: "direct",
+    guest_locale: "en",
+  };
+  assert.equal(
+    (await request(root + "/reservations", "desk_test", "POST", input)).body
+      .error,
+    "room_blocked",
+  );
+  assert.equal(
+    (
+      await request(
+        root + `/maintenance/${ticket.body.ticket.id}`,
+        "owner_test",
+        "PATCH",
+        { status: "resolved" },
+      )
+    ).status,
+    200,
+  );
+  const quote = await request(
+    root +
+      `/quote?room_id=${suiteId}&arrival=${day(5)}&departure=${day(7)}&rate_plan_id=${planId}`,
+    "desk_test",
+  );
+  assert.equal(quote.body.quote.total_tzs, 650000);
+  const baseQuote = await request(
+    root + `/quote?room_id=${suiteId}&arrival=${day(5)}&departure=${day(7)}`,
+    "desk_test",
+  );
+  assert.equal(baseQuote.body.quote.total_tzs, 500000);
+  const booked = await request(
+    root + "/reservations",
+    "desk_test",
+    "POST",
+    input,
+  );
+  assert.equal(booked.status, 201);
+  const stay = root + `/reservations/${booked.body.reservation.id}`;
+  let folio = await request(stay + "/folio", "finance_test");
+  assert.equal(Number(folio.body.entries[0].amount_tzs), 650000);
+  assert.equal(
+    (
+      await request(root + `/rates/${planId}`, "owner_test", "PATCH", {
+        nightly_rate_tzs: 400000,
+      })
+    ).status,
+    200,
+  );
+  folio = await request(stay + "/folio", "finance_test");
+  assert.equal(Number(folio.body.entries[0].amount_tzs), 650000);
+  assert.equal(
+    (
+      await request(stay + "/rate-adjustments", "desk_test", "POST", {
+        delta_tzs: -50000,
+        reason: "Manager promotion",
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await request(stay + "/rate-adjustments", "owner_test", "POST", {
+        delta_tzs: -50000,
+        reason: "Manager promotion",
+      })
+    ).status,
+    201,
+  );
+  const payment = await request(stay + "/payments", "finance_test", "POST", {
+    amount_tzs: 200000,
+    method: "mobile_money",
+    reference: "MPESA-001",
+  });
+  assert.equal(payment.status, 201);
+  assert.equal(
+    (await request(stay + "/cancel", "desk_test", "POST")).status,
+    200,
+  );
+  const liability = await db.query(
+    "SELECT SUM(amount_tzs) AS balance FROM folio_entries WHERE reservation_id=$1",
+    [booked.body.reservation.id],
+  );
+  assert.equal(Number(liability.rows[0].balance), -200000);
+  assert.equal(
+    (
+      await request(stay + "/refunds", "desk_test", "POST", {
+        payment_entry_id: payment.body.entry.id,
+        amount_tzs: 200000,
+        reason: "Guest cancellation",
+        reference: "RF-001",
+      })
+    ).status,
+    403,
+  );
+  const refundKey = randomUUID();
+  const refund = await request(
+    stay + "/refunds",
+    "finance_test",
+    "POST",
+    {
+      payment_entry_id: payment.body.entry.id,
+      amount_tzs: 100000,
+      reason: "Guest cancellation",
+      reference: "RF-001",
+    },
+    refundKey,
+  );
+  assert.equal(refund.status, 201);
+  assert.equal(
+    (
+      await request(
+        stay + "/refunds",
+        "finance_test",
+        "POST",
+        {
+          payment_entry_id: payment.body.entry.id,
+          amount_tzs: 100000,
+          reason: "Guest cancellation",
+          reference: "RF-001",
+        },
+        refundKey,
+      )
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await request(stay + "/refunds", "finance_test", "POST", {
+        payment_entry_id: payment.body.entry.id,
+        amount_tzs: 150000,
+        reason: "Too much",
+        reference: "RF-002",
+      })
+    ).body.error,
+    "refund_exceeds_payment",
+  );
+  assert.equal(
+    (
+      await request(stay + "/refunds", "finance_test", "POST", {
+        payment_entry_id: payment.body.entry.id,
+        amount_tzs: 100000,
+        reason: "Balance refund",
+        reference: "RF-002",
+      })
+    ).status,
+    201,
+  );
+  const balance = await db.query(
+    "SELECT SUM(amount_tzs) AS balance FROM folio_entries WHERE reservation_id=$1",
+    [booked.body.reservation.id],
+  );
+  assert.equal(Number(balance.rows[0].balance), 0);
+  assert.equal(
+    (
+      await request(stay + "/documents", "finance_test", "POST", {
+        kind: "statement",
+        locale: "sw",
+      })
+    ).body.document.snapshot.notice.includes("Si ankara ya kodi"),
+    true,
+  );
+  const document = (await request(stay + "/documents", "finance_test")).body
+    .documents[0];
+  await assert.rejects(
+    db.query("DELETE FROM commercial_documents WHERE id=$1", [document.id]),
+    /append-only/,
+  );
+});
+
+test("reconciliation matches exact external movements and flags exceptions", async () => {
+  const root = `/v1/properties/${p1}`;
+  const batch = await request(
+    root + "/reconciliation",
+    "finance_test",
+    "POST",
+    {
+      provider: "Test wallet settlement",
+      lines: [
+        { reference: "MPESA-001", method: "mobile_money", amount_tzs: 200000 },
+        { reference: "RF-001", method: "mobile_money", amount_tzs: -100000 },
+        { reference: "UNKNOWN", method: "mobile_money", amount_tzs: 5000 },
+      ],
+    },
+  );
+  assert.equal(batch.status, 201);
+  const detail = await request(
+    root + `/reconciliation/${batch.body.batch.id}`,
+    "finance_test",
+  );
+  assert.deepEqual(detail.body.lines.map((line) => line.result).sort(), [
+    "matched",
+    "matched",
+    "unmatched",
+  ]);
+  const second = await request(
+    root + "/reconciliation",
+    "finance_test",
+    "POST",
+    {
+      provider: "Duplicate settlement",
+      lines: [
+        { reference: "MPESA-001", method: "mobile_money", amount_tzs: 200000 },
+      ],
+    },
+  );
+  const secondDetail = await request(
+    root + `/reconciliation/${second.body.batch.id}`,
+    "finance_test",
+  );
+  assert.equal(secondDetail.body.lines[0].result, "already_matched");
+  assert.equal(
+    (
+      await request(
+        `/v1/properties/${p2}/reconciliation/${batch.body.batch.id}`,
+        "other_test",
+      )
+    ).status,
+    404,
+  );
+});
+
+test("OTA import is tenant-scoped, idempotent, and rejects room conflicts", async () => {
+  const root = `/v1/properties/${p1}`;
+  const row = {
+    source: "booking_com",
+    external_id: "OTA-001",
+    room_number: "102",
+    guest_name: "Imported Guest",
+    guest_email: "imported@example.test",
+    arrival: day(10),
+    departure: day(12),
+    adults: 2,
+    nightly_rate_tzs: 310000,
+  };
+  assert.equal(
+    (await request(root + "/ota-imports", "desk_test", "POST", { rows: [row] }))
+      .status,
+    403,
+  );
+  const first = await request(root + "/ota-imports", "owner_test", "POST", {
+    rows: [row],
+  });
+  assert.equal(first.body.results[0].status, "imported");
+  const second = await request(root + "/ota-imports", "owner_test", "POST", {
+    rows: [row, { ...row, external_id: "OTA-002" }],
+  });
+  assert.deepEqual(
+    second.body.results.map((item) => item.status),
+    ["duplicate", "rejected"],
+  );
+  assert.equal(second.body.results[1].reason, "room_unavailable");
+  assert.equal(
+    (await request(`/v1/properties/${p2}/ota-imports`, "other_test")).body
+      .imports.length,
+    0,
+  );
+});
+
+test("public SEO data, inquiry, staff confirmation and reports remain property-scoped", async () => {
+  const root = `/v1/properties/${p1}`;
+  const slug = `synthetic-${p1.slice(0, 8)}`;
+  const setup = {
+    slug,
+    tagline_en: "A quiet stay by the sea",
+    tagline_sw: "Ukaaji tulivu karibu na bahari",
+    description_en:
+      "A calm synthetic hotel preview in Zanzibar for testing direct inquiries.",
+    description_sw:
+      "Hoteli ya majaribio Zanzibar kwa kupima maombi ya moja kwa moja.",
+    contact_email: "preview@example.test",
+    published: true,
+    booking_enabled: true,
+  };
+  assert.equal(
+    (await request(root + "/public-site", "owner_test", "POST", setup)).status,
+    200,
+  );
+  const publicRoot = `/v1/public/sites/${slug}`;
+  const site = await request(publicRoot);
+  assert.equal(site.status, 200);
+  assert.equal(site.body.site.jurisdiction, "zanzibar");
+  assert.equal(JSON.stringify(site.body).includes("guest_name"), false);
+  const publicPort = 42000 + Math.floor(Math.random() * 10000);
+  const publicBase = `http://127.0.0.1:${publicPort}`;
+  const publicWeb = spawn(process.execPath, ["../public-web/src/server.js"], {
+    cwd: new URL("../", import.meta.url),
+    env: {
+      ...process.env,
+      PORT: String(publicPort),
+      API_URL: url,
+      PUBLIC_SITE_SLUG: slug,
+      PUBLIC_ORIGIN: publicBase,
+      PUBLIC_BOOKING_PROXY_TOKEN: "synthetic-test-token",
+    },
+    stdio: "pipe",
+  });
+  try {
+    for (let i = 0; i < 50; i++) {
+      try {
+        if ((await fetch(publicBase + "/health")).ok) break;
+      } catch {}
+      if (publicWeb.exitCode !== null)
+        throw new Error("Public web exited before readiness");
+      await delay(100);
+    }
+    const page = await fetch(publicBase + "/sw");
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /Ombi lako halizuii chumba/);
+    const viaWeb = await fetch(
+      publicBase + `/api/availability?arrival=${day(25)}&departure=${day(27)}`,
+    );
+    assert.equal(viaWeb.status, 200);
+    const viaOffer = (await viaWeb.json()).offers[0];
+    const viaInquiry = await fetch(publicBase + "/api/inquiries", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "idempotency-key": randomUUID(),
+      },
+      body: JSON.stringify({
+        room_id: viaOffer.room_id,
+        rate_plan_id: viaOffer.rate_plan_id,
+        arrival: day(25),
+        departure: day(27),
+        adults: 2,
+        guest_name: "Web Guest",
+        guest_email: "web@example.test",
+        guest_locale: "sw",
+      }),
+    });
+    assert.equal(viaInquiry.status, 201);
+  } finally {
+    publicWeb.kill("SIGTERM");
+    await new Promise((resolve) => publicWeb.once("exit", resolve));
+  }
+  const offers = await request(
+    publicRoot + `/availability?arrival=${day(20)}&departure=${day(22)}`,
+  );
+  assert.equal(offers.status, 200);
+  assert.ok(offers.body.offers.length > 0);
+  const offer = offers.body.offers[0];
+  const directPost = await fetch(url + publicRoot + "/inquiries", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": randomUUID(),
+    },
+    body: "{}",
+  });
+  assert.equal(directPost.status, 403);
+  const inquiryKey = randomUUID();
+  const inquiryInput = {
+    room_id: offer.room_id,
+    rate_plan_id: offer.rate_plan_id,
+    arrival: day(20),
+    departure: day(22),
+    adults: 2,
+    guest_name: "Public Guest",
+    guest_email: "public@example.test",
+    guest_locale: "sw",
+  };
+  const inquiry = await request(
+    publicRoot + "/inquiries",
+    null,
+    "POST",
+    inquiryInput,
+    inquiryKey,
+  );
+  assert.equal(inquiry.status, 201);
+  assert.equal(
+    (
+      await request(
+        publicRoot + "/inquiries",
+        null,
+        "POST",
+        inquiryInput,
+        inquiryKey,
+      )
+    ).status,
+    200,
+  );
+  assert.match(inquiry.body.message, /no room is held/);
+  assert.equal((await request(root + "/inquiries", "other_test")).status, 404);
+  assert.equal(
+    (
+      await request(
+        root + `/inquiries/${inquiry.body.inquiry.id}/confirm`,
+        "desk_test",
+        "POST",
+      )
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await request(
+        root + `/inquiries/${inquiry.body.inquiry.id}/confirm`,
+        "desk_test",
+        "POST",
+      )
+    ).body.error,
+    "invalid_status",
+  );
+  const report = await request(
+    root + `/reports/operations?from=${day(0)}&to=${day(30)}`,
+    "finance_test",
+  );
+  assert.equal(report.status, 200);
+  assert.ok(report.body.report.room_nights >= 4);
+  assert.match(report.body.report.basis, /Excludes tax/);
+  const fiscal = await request(
+    root + `/reports/fiscal-export?from=${day(0)}&to=${day(30)}`,
+    "finance_test",
+  );
+  assert.equal(fiscal.status, 200);
+  assert.match(fiscal.body.notice, /not a tax invoice/);
+  assert.equal(
+    (
+      await request(
+        `/v1/properties/${p2}/reports/operations?from=${day(0)}&to=${day(30)}`,
+        "other_test",
+      )
+    ).body.report.room_nights,
+    0,
+  );
 });

@@ -14,6 +14,7 @@ export type Room = {
   nightly_rate_tzs: string;
   housekeeping_status: "ready" | "dirty" | "inspect";
   blocked_reason: string | null;
+  maintenance_open?: boolean;
 };
 export type Reservation = {
   id: string;
@@ -31,7 +32,7 @@ export type Reservation = {
 };
 export type FolioEntry = {
   id: string;
-  kind: "room_charge" | "extra_charge" | "payment" | "adjustment";
+  kind: "room_charge" | "extra_charge" | "payment" | "refund" | "adjustment";
   amount_tzs: string;
   description: string;
   payment_method: string | null;
@@ -130,6 +131,30 @@ function translateError(code: string, sw: boolean) {
     already_exists: [
       "This item already exists. Refresh and check before trying again.",
       "Taarifa hii tayari ipo. Sasisha na uhakiki kabla ya kujaribu tena.",
+    ],
+    refund_exceeds_payment: [
+      "Refund exceeds the original payment.",
+      "Marejesho yanazidi malipo ya awali.",
+    ],
+    reference_required: [
+      "Enter the provider reference for this payment.",
+      "Weka rejea ya mtoa huduma kwa malipo haya.",
+    ],
+    rate_changed: [
+      "The rate changed. Send a new quote before confirming.",
+      "Bei imebadilika. Tuma makadirio mapya kabla ya kuthibitisha.",
+    ],
+    minimum_stay: [
+      "This rate has a minimum stay.",
+      "Bei hii inahitaji idadi ya chini ya usiku.",
+    ],
+    rate_unavailable: [
+      "No eligible rate is available.",
+      "Hakuna bei inayopatikana.",
+    ],
+    publishing_disabled: [
+      "Public publishing is awaiting approval.",
+      "Uchapishaji wa umma unasubiri idhini.",
     ],
   };
   return (

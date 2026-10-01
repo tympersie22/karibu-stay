@@ -1011,3 +1011,230 @@
     max-width: 120px;
   }
 }
+
+.ks-ops-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 24px;
+}
+.ks-ops-tabs button {
+  border: 1px solid var(--ks-line);
+  border-radius: 999px;
+  padding: 10px 16px;
+  background: #fff;
+  color: var(--ks-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.ks-ops-tabs button[aria-selected="true"] {
+  background: var(--ks-ink);
+  color: #fff;
+  border-color: var(--ks-ink);
+}
+.ks-ops-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(300px, 0.9fr);
+  gap: 20px;
+  align-items: start;
+}
+.ks-ops-stack {
+  display: grid;
+  gap: 20px;
+}
+.ks-ops-grid > .ks-panel,
+.ks-ops-stack > .ks-panel {
+  min-width: 0;
+}
+.ks-ops-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 17px 0;
+  border-bottom: 1px solid var(--ks-line);
+}
+.ks-ops-item:last-child {
+  border-bottom: 0;
+}
+.ks-ops-item strong,
+.ks-ops-item small {
+  display: block;
+}
+.ks-ops-item strong {
+  font-size: 14px;
+  color: var(--ks-ink);
+}
+.ks-ops-item small {
+  margin-top: 5px;
+  color: var(--ks-muted);
+  font-size: 12px;
+}
+.ks-ops-item p {
+  margin: 7px 0 0;
+  color: var(--ks-muted);
+  font-size: 13px;
+}
+.ks-ops-actions,
+.ks-rate-edit {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ks-ops-actions button,
+.ks-rate-edit button,
+.ks-document button,
+.ks-document-link,
+.ks-quiet-action {
+  border: 1px solid var(--ks-line);
+  background: #fff;
+  color: var(--ks-ink);
+  border-radius: 9px;
+  padding: 9px 12px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.ks-ops-actions button:hover,
+.ks-rate-edit button:hover,
+.ks-document-link:hover,
+.ks-quiet-action:hover {
+  background: #f2f4ef;
+}
+.ks-quiet-action {
+  margin: 9px 0 0 10px;
+}
+.ks-rate-edit input[type="number"] {
+  width: 125px;
+  min-height: 38px;
+  border: 1px solid var(--ks-line);
+  border-radius: 8px;
+  padding: 6px;
+}
+.ks-check {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.ks-check input {
+  width: auto !important;
+  min-height: auto !important;
+}
+.ks-code-hint {
+  border: 1px solid var(--ks-line);
+  background: #f7f8f5;
+  color: var(--ks-muted);
+  border-radius: 8px;
+  padding: 11px;
+  margin: 14px 0;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.ks-operations textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+.ks-report-range {
+  margin: 18px 0;
+}
+.ks-report-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.ks-report-metrics > div {
+  background: #f6f7f3;
+  border-radius: 12px;
+  padding: 18px;
+}
+.ks-report-metrics small,
+.ks-report-metrics strong {
+  display: block;
+}
+.ks-report-metrics small {
+  color: var(--ks-muted);
+  font-size: 12px;
+}
+.ks-report-metrics strong {
+  color: var(--ks-ink);
+  font-size: 23px;
+  margin-top: 7px;
+}
+.ks-document-tools {
+  border-top: 1px solid var(--ks-line);
+  margin-top: 24px;
+  padding-top: 20px;
+}
+.ks-document-link {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin-top: 8px;
+}
+.ks-document {
+  background: #fff;
+  border: 1px solid var(--ks-line);
+  border-radius: 12px;
+  margin-top: 16px;
+  padding: 24px;
+}
+.ks-document h3 {
+  margin: 7px 0;
+}
+.ks-document > p {
+  color: var(--ks-muted);
+  font-size: 13px;
+}
+@media (max-width: 1050px) {
+  .ks-ops-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 700px) {
+  .ks-ops-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 5px;
+  }
+  .ks-ops-tabs button {
+    flex: none;
+  }
+  .ks-ops-item {
+    flex-direction: column;
+  }
+  .ks-rate-edit {
+    width: 100%;
+  }
+}
+@media print {
+  .ks-sidebar,
+  .ks-topbar,
+  .ks-mobile-nav,
+  .ks-footer,
+  .ks-page-head,
+  .ks-workspace > .ks-panel:first-child,
+  .ks-detail > :not(.ks-document-tools),
+  .ks-document-tools > :not(.ks-document) {
+    display: none !important;
+  }
+  .ks-main,
+  .ks-content,
+  .ks-workspace,
+  .ks-detail,
+  .ks-document {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+  .ks-document button {
+    display: none;
+  }
+}

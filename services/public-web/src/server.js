@@ -1,0 +1,222 @@
+import http from "node:http";
+import { readFile } from "node:fs/promises";
+
+const api = process.env.API_URL?.replace(/\/$/, "");
+const slug = process.env.PUBLIC_SITE_SLUG;
+const origin = process.env.PUBLIC_ORIGIN?.replace(/\/$/, "");
+const bookingToken = process.env.PUBLIC_BOOKING_PROXY_TOKEN;
+if (!api || !slug || !origin || !/^https?:\/\//.test(origin) || !bookingToken)
+  throw new Error(
+    "API_URL, PUBLIC_SITE_SLUG, PUBLIC_ORIGIN and PUBLIC_BOOKING_PROXY_TOKEN are required",
+  );
+const css = await readFile(new URL("../public/site.css", import.meta.url));
+const script = await readFile(new URL("../public/site.js", import.meta.url));
+const safe = (value) =>
+  String(value ?? "").replace(
+    /[&<>"']/g,
+    (character) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        character
+      ],
+  );
+const send = (
+  res,
+  status,
+  body,
+  type = "text/html; charset=utf-8",
+  extra = {},
+) => {
+  res.writeHead(status, {
+    "content-type": type,
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "content-security-policy":
+      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'",
+    ...extra,
+  });
+  res.end(body);
+};
+const html = (site, locale) => {
+  const sw = locale === "sw";
+  const tagline = site[`tagline_${locale}`],
+    description = site[`description_${locale}`];
+  const canonical = `${origin}/${locale}`;
+  const jsonLd = JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "Hotel",
+    name: site.name,
+    description,
+    url: canonical,
+    email: site.contact_email,
+    address: {
+      "@type": "PostalAddress",
+      addressCountry: "TZ",
+      addressRegion:
+        site.jurisdiction === "zanzibar" ? "Zanzibar" : "Tanzania Mainland",
+    },
+  }).replaceAll("<", "\\u003c");
+  const title = `${site.name} · ${sw ? "Hoteli Tanzania" : "Hotel Tanzania"}`;
+  return `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>${safe(title)}</title><meta name="description" content="${safe(description.slice(0, 160))}">
+  <link rel="canonical" href="${safe(canonical)}"><link rel="alternate" hreflang="en" href="${safe(origin)}/en"><link rel="alternate" hreflang="sw" href="${safe(origin)}/sw"><link rel="alternate" hreflang="x-default" href="${safe(origin)}/en">
+  <meta property="og:type" content="website"><meta property="og:title" content="${safe(title)}"><meta property="og:description" content="${safe(description.slice(0, 160))}"><meta property="og:url" content="${safe(canonical)}">
+  <meta name="theme-color" content="#f5f3ed"><link rel="stylesheet" href="/site.css"><script type="application/ld+json">${jsonLd}</script><script defer src="/site.js"></script></head>
+  <body data-locale="${locale}" data-booking="${site.booking_enabled ? "true" : "false"}">
+    <a class="skip" href="#main">${sw ? "Ruka hadi maudhui" : "Skip to content"}</a>
+    <header class="top"><a class="wordmark" href="/${locale}">${safe(site.name)}<span>.</span></a>
+      <nav aria-label="${sw ? "Urambazaji" : "Navigation"}"><a href="#stay">${sw ? "Ukaaji" : "The stay"}</a><a href="#rooms">${sw ? "Vyumba" : "Rooms"}</a><a href="#contact">${sw ? "Mawasiliano" : "Contact"}</a></nav>
+      <div class="language" aria-label="Language"><a href="/en" lang="en" ${!sw ? 'aria-current="page"' : ""}>EN</a><a href="/sw" lang="sw" ${sw ? 'aria-current="page"' : ""}>SW</a></div></header>
+    <main id="main"><section class="hero" id="stay"><div class="hero-copy"><span class="eyebrow">${site.jurisdiction === "zanzibar" ? "ZANZIBAR · TANZANIA" : "TANZANIA MAINLAND"}</span>
+      <h1>${safe(tagline)}</h1><p>${safe(description)}</p><a class="primary" href="#rooms">${sw ? "Angalia vyumba" : "Explore rooms"}<span aria-hidden="true">↗</span></a></div>
+      <div class="hero-art" aria-hidden="true"><div class="sun"></div><div class="arch arch-one"></div><div class="arch arch-two"></div><div class="horizon"></div><span class="art-label">${safe(site.name)}</span></div></section>
+      <section class="intro"><span class="eyebrow">${sw ? "KARIBU" : "WELCOME"}</span><p>${sw ? "Kila safari inastahili sehemu ya kutulia." : "Every journey deserves room to pause."}</p><span class="line"></span></section>
+      <section class="rooms" id="rooms"><div class="section-head"><div><span class="eyebrow">${sw ? "CHAGUA UKAAJI WAKO" : "CHOOSE YOUR STAY"}</span><h2>${sw ? "Vyumba vyetu" : "Rooms & rates"}</h2></div>
+        <p>${sw ? "Bei za mwisho na upatikanaji huangaliwa kwa tarehe zako." : "Final rates and availability are checked for your dates."}</p></div>
+        <div class="room-list">${site.room_types.length ? site.room_types.map((room, index) => `<article class="room-card"><span class="room-index">0${index + 1}</span><div><h3>${safe(room.room_type)}</h3><p>${sw ? "Kuanzia" : "From"} TZS ${Number(room.from_tzs).toLocaleString("en-TZ")} / ${sw ? "usiku" : "night"}</p></div><span class="room-arrow" aria-hidden="true">↗</span></article>`).join("") : `<p>${sw ? "Maelezo ya vyumba yatawekwa hivi karibuni." : "Room details are coming soon."}</p>`}</div></section>
+      <section class="booking" id="booking"><div><span class="eyebrow">${sw ? "PANGA SAFARI" : "PLAN YOUR VISIT"}</span><h2>${sw ? "Tuandikie kuhusu ukaaji wako." : "Tell us about your stay."}</h2>
+        <p>${sw ? "Ombi lako halizuii chumba. Hoteli itakuthibitishia upatikanaji kabla ya nafasi kuwa rasmi." : "Your request does not hold a room. The hotel will confirm availability before a reservation is made."}</p></div>
+        <form id="booking-form" ${site.booking_enabled ? "" : "hidden"}>
+          <div class="form-row"><label>${sw ? "Kuwasili" : "Arrival"}<input required type="date" name="arrival"></label><label>${sw ? "Kuondoka" : "Departure"}<input required type="date" name="departure"></label><label>${sw ? "Watu wazima" : "Adults"}<input required type="number" name="adults" min="1" max="20" value="2"></label></div>
+          <button class="primary" type="button" id="availability-button">${sw ? "Angalia upatikanaji" : "Check availability"}<span aria-hidden="true">→</span></button>
+          <div id="offers" aria-live="polite"></div><div id="guest-fields" hidden><label>${sw ? "Jina lako" : "Your name"}<input name="guest_name" minlength="2" maxlength="200" required></label>
+          <label>${sw ? "Barua pepe" : "Email"}<input name="guest_email" type="email" required></label><label class="honey" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+          <button class="primary" type="submit">${sw ? "Tuma ombi" : "Send request"}<span aria-hidden="true">→</span></button></div>
+          <p class="form-status" id="form-status" role="status"></p></form>
+        ${site.booking_enabled ? "" : `<p class="closed">${sw ? "Maombi ya nafasi kwa mtandao bado hayajafunguliwa." : "Online booking requests are not open yet."}</p>`}</section>
+      <section class="contact" id="contact"><span class="eyebrow">${sw ? "TUWASILIANE" : "GET IN TOUCH"}</span><h2>${sw ? "Tunasubiri kukukaribisha." : "We look forward to welcoming you."}</h2>
+        <a href="mailto:${safe(site.contact_email)}">${safe(site.contact_email)} <span aria-hidden="true">↗</span></a></section></main>
+      <footer><span>${safe(site.name)} · ${site.jurisdiction === "zanzibar" ? "Zanzibar" : "Tanzania Mainland"}</span><span>© ${new Date().getUTCFullYear()} ${safe(site.name)}</span></footer>
+    </body></html>`;
+};
+const counters = new Map();
+async function getSite() {
+  const response = await fetch(
+    `${api}/v1/public/sites/${encodeURIComponent(slug)}`,
+    { signal: AbortSignal.timeout(5000) },
+  );
+  if (!response.ok) return null;
+  return (await response.json()).site;
+}
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, "http://localhost");
+    if (req.method === "GET" && url.pathname === "/health")
+      return send(res, 200, "ok", "text/plain");
+    if (req.method === "GET" && url.pathname === "/site.css")
+      return send(res, 200, css, "text/css; charset=utf-8", {
+        "cache-control": "public, max-age=86400",
+      });
+    if (req.method === "GET" && url.pathname === "/site.js")
+      return send(res, 200, script, "text/javascript; charset=utf-8", {
+        "cache-control": "public, max-age=86400",
+      });
+    const site = await getSite();
+    if (!site)
+      return send(res, 404, "Site not published", "text/plain; charset=utf-8", {
+        "x-robots-tag": "noindex",
+      });
+    if (req.method === "GET" && url.pathname === "/robots.txt")
+      return send(
+        res,
+        200,
+        `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`,
+        "text/plain; charset=utf-8",
+      );
+    if (req.method === "GET" && url.pathname === "/sitemap.xml")
+      return send(
+        res,
+        200,
+        `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${safe(origin)}/en</loc></url><url><loc>${safe(origin)}/sw</loc></url></urlset>`,
+        "application/xml; charset=utf-8",
+      );
+    if (url.pathname === "/") {
+      res.writeHead(302, { location: "/en" });
+      return res.end();
+    }
+    if (req.method === "GET" && ["/en", "/sw"].includes(url.pathname))
+      return send(
+        res,
+        200,
+        html(site, url.pathname.slice(1)),
+        "text/html; charset=utf-8",
+        { "cache-control": "public, max-age=60" },
+      );
+    if (
+      url.pathname === "/api/availability" &&
+      req.method === "GET" &&
+      site.booking_enabled
+    ) {
+      const upstream = await fetch(
+        `${api}/v1/public/sites/${encodeURIComponent(slug)}/availability${url.search}`,
+        { signal: AbortSignal.timeout(8000) },
+      );
+      return send(
+        res,
+        upstream.status,
+        await upstream.text(),
+        "application/json; charset=utf-8",
+        { "cache-control": "no-store" },
+      );
+    }
+    if (
+      url.pathname === "/api/inquiries" &&
+      req.method === "POST" &&
+      site.booking_enabled
+    ) {
+      const ip = req.socket.remoteAddress ?? "unknown";
+      const now = Date.now(),
+        previous = counters.get(ip) ?? [];
+      const recent = previous.filter((value) => now - value < 3600000);
+      if (recent.length >= 10)
+        return send(
+          res,
+          429,
+          JSON.stringify({ error: "too_many_requests" }),
+          "application/json",
+        );
+      counters.set(ip, [...recent, now]);
+      let data = "";
+      for await (const chunk of req) {
+        data += chunk;
+        if (data.length > 16000)
+          return send(
+            res,
+            413,
+            JSON.stringify({ error: "body_too_large" }),
+            "application/json",
+          );
+      }
+      const upstream = await fetch(
+        `${api}/v1/public/sites/${encodeURIComponent(slug)}/inquiries`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "idempotency-key": req.headers["idempotency-key"] ?? "",
+            "x-public-booking-token": bookingToken,
+          },
+          body: data,
+          signal: AbortSignal.timeout(8000),
+        },
+      );
+      return send(
+        res,
+        upstream.status,
+        await upstream.text(),
+        "application/json; charset=utf-8",
+        { "cache-control": "no-store" },
+      );
+    }
+    return send(res, 404, "Not found", "text/plain; charset=utf-8");
+  } catch (error) {
+    console.error("public_site_error", error?.name ?? "unknown");
+    return send(
+      res,
+      503,
+      "Service temporarily unavailable",
+      "text/plain; charset=utf-8",
+      { "x-robots-tag": "noindex" },
+    );
+  }
+});
+server.listen(Number(process.env.PORT || 3000), "0.0.0.0");

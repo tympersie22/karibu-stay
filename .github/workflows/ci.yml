@@ -42,3 +42,7 @@ jobs:
         working-directory: services/api
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/karibu_ops_test_ci
+      - run: npm run check
+        working-directory: services/public-web
+      - run: npm test
+        working-directory: services/public-web

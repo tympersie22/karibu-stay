@@ -17,6 +17,7 @@ import {
   type Reservation,
   type Room,
 } from "./api";
+import { OperationsWeb } from "./OperationsWeb";
 import "./staff-web.css";
 
 const queryClient = new QueryClient({
@@ -52,7 +53,7 @@ const plusDays = (date: string, days: number) =>
   new Date(Date.parse(`${date}T12:00:00Z`) + days * 86_400_000)
     .toISOString()
     .slice(0, 10);
-type Page = "today" | "reservations" | "rooms" | "finance";
+type Page = "today" | "reservations" | "rooms" | "finance" | "operations";
 type Action = {
   path: string;
   method: "POST" | "PATCH";
@@ -102,6 +103,7 @@ function StaffWeb() {
   const [guestName, setGuestName] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
   const [roomId, setRoomId] = useState("");
+  const [ratePlanId, setRatePlanId] = useState("");
   const [arrival, setArrival] = useState(today());
   const [departure, setDeparture] = useState(plusDays(today(), 1));
   const [adults, setAdults] = useState("2");
@@ -110,6 +112,12 @@ function StaffWeb() {
   const [roomRate, setRoomRate] = useState("");
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("cash");
+  const [paymentReference, setPaymentReference] = useState("");
+  const [refundPaymentId, setRefundPaymentId] = useState("");
+  const [refundAmount, setRefundAmount] = useState("");
+  const [refundReason, setRefundReason] = useState("");
+  const [refundReference, setRefundReference] = useState("");
+  const [openDocumentId, setOpenDocumentId] = useState("");
   const bookingAttempt = useRef<{ body: string; key: string } | null>(null);
   const paymentAttempt = useRef<{ body: string; key: string } | null>(null);
   const me = useQuery({
@@ -134,6 +142,37 @@ function StaffWeb() {
     queryFn: () => api<{ rooms: Room[] }>(getToken, `${base}/rooms`),
     enabled: !!property,
   });
+  const bookingRates = useQuery({
+    queryKey: ["web-booking-rates", property?.id],
+    queryFn: () =>
+      api<{
+        plans: {
+          id: string;
+          name: string;
+          room_type: string;
+          nightly_rate_tzs: string;
+          active: boolean;
+        }[];
+      }>(getToken, `${base}/rates`),
+    enabled: canDesk && newBooking,
+  });
+  const bookingQuote = useQuery({
+    queryKey: [
+      "web-booking-quote",
+      property?.id,
+      roomId,
+      arrival,
+      departure,
+      ratePlanId,
+    ],
+    queryFn: () =>
+      api<{ quote: { total_tzs: number; nights: number } }>(
+        getToken,
+        `${base}/quote?room_id=${roomId}&arrival=${arrival}&departure=${departure}${ratePlanId ? `&rate_plan_id=${ratePlanId}` : ""}`,
+      ),
+    enabled: canDesk && newBooking && !!roomId && departure > arrival,
+    retry: false,
+  });
   const stays = useQuery({
     queryKey: ["web-stays", property?.id],
     queryFn: () =>
@@ -152,6 +191,30 @@ function StaffWeb() {
       ),
     enabled: canViewGuests && !!selectedId,
   });
+  const documents = useQuery({
+    queryKey: ["web-docs", property?.id, selectedId],
+    queryFn: () =>
+      api<{
+        documents: {
+          id: string;
+          kind: string;
+          document_number: string;
+          locale: string;
+          snapshot: {
+            property_name: string;
+            balance_tzs: string;
+            reservation: {
+              guest_name: string;
+              arrival: string;
+              departure: string;
+            };
+            entries: FolioEntry[];
+            notice: string;
+          };
+        }[];
+      }>(getToken, `${base}/reservations/${selectedId}/documents`),
+    enabled: canViewGuests && !!selectedId,
+  });
   const mutation = useMutation({
     mutationFn: (input: Action) => api(getToken, input.path, input),
     onSuccess: () => {
@@ -164,6 +227,7 @@ function StaffWeb() {
       void qc.invalidateQueries({ queryKey: ["web-rooms", property?.id] });
       void qc.invalidateQueries({ queryKey: ["web-stays", property?.id] });
       void qc.invalidateQueries({ queryKey: ["web-folio", property?.id] });
+      void qc.invalidateQueries({ queryKey: ["web-docs", property?.id] });
     },
     onError: (error) =>
       setFeedback({
@@ -196,10 +260,16 @@ function StaffWeb() {
   );
   const inhouse = items.filter((item) => item.status === "inhouse");
   const ready = roomItems.filter(
-    (item) => item.housekeeping_status === "ready" && !item.blocked_reason,
+    (item) =>
+      item.housekeeping_status === "ready" &&
+      !item.blocked_reason &&
+      !item.maintenance_open,
   );
   const needsAttention = roomItems.filter(
-    (item) => item.housekeeping_status !== "ready" || !!item.blocked_reason,
+    (item) =>
+      item.housekeeping_status !== "ready" ||
+      !!item.blocked_reason ||
+      !!item.maintenance_open,
   );
   const status = (value: string) =>
     ({
@@ -213,6 +283,7 @@ function StaffWeb() {
     })[value as Reservation["status"]] ?? value;
   const showStay = (id: string) => {
     setSelectedId(id);
+    setOpenDocumentId("");
     setNewBooking(false);
     setPage("reservations");
   };
@@ -363,7 +434,9 @@ function StaffWeb() {
           aria-label={tr("Main navigation", "Urambazaji mkuu")}
           className="ks-nav"
         >
-          {(["today", "reservations", "rooms", "finance"] as const)
+          {(
+            ["today", "reservations", "rooms", "finance", "operations"] as const
+          )
             .filter((value) => value !== "finance" || canFinance)
             .map((value) => {
               const labels = {
@@ -371,12 +444,14 @@ function StaffWeb() {
                 reservations: tr("Reservations", "Nafasi"),
                 rooms: tr("Rooms", "Vyumba"),
                 finance: tr("Folio & payments", "Hesabu na malipo"),
+                operations: tr("Operations", "Uendeshaji"),
               };
               const marks = {
                 today: "◫",
                 reservations: "▦",
                 rooms: "▤",
                 finance: "◉",
+                operations: "◇",
               };
               return (
                 <button
@@ -419,6 +494,7 @@ function StaffWeb() {
                 reservations: tr("Reservations", "Nafasi"),
                 rooms: tr("Rooms", "Vyumba"),
                 finance: tr("Folio & payments", "Hesabu na malipo"),
+                operations: tr("Operations", "Uendeshaji"),
               }[page]
             }
           </div>
@@ -605,17 +681,23 @@ function StaffWeb() {
                           <strong>{room.room_type}</strong>
                           <small>
                             {room.blocked_reason ||
+                              (room.maintenance_open
+                                ? tr(
+                                    "Open maintenance ticket",
+                                    "Tiketi ya matengenezo iko wazi",
+                                  )
+                                : null) ||
                               status(room.housekeeping_status)}
                           </small>
                         </span>
                         <Status
                           value={
-                            room.blocked_reason
+                            room.blocked_reason || room.maintenance_open
                               ? "blocked"
                               : room.housekeeping_status
                           }
                           label={
-                            room.blocked_reason
+                            room.blocked_reason || room.maintenance_open
                               ? tr("Blocked", "Kimezuiwa")
                               : status(room.housekeeping_status)
                           }
@@ -723,6 +805,7 @@ function StaffWeb() {
                         event.preventDefault();
                         const body = {
                           room_id: roomId,
+                          ...(ratePlanId ? { rate_plan_id: ratePlanId } : {}),
                           guest_name: guestName.trim(),
                           guest_email: guestEmail.trim() || null,
                           arrival,
@@ -750,6 +833,7 @@ function StaffWeb() {
                             setGuestName("");
                             setGuestEmail("");
                             setRoomId("");
+                            setRatePlanId("");
                           },
                         );
                       }}
@@ -777,13 +861,19 @@ function StaffWeb() {
                         <select
                           required
                           value={roomId}
-                          onChange={(e) => setRoomId(e.target.value)}
+                          onChange={(e) => {
+                            setRoomId(e.target.value);
+                            setRatePlanId("");
+                          }}
                         >
                           <option value="">
                             {tr("Select a room", "Chagua chumba")}
                           </option>
                           {roomItems
-                            .filter((room) => !room.blocked_reason)
+                            .filter(
+                              (room) =>
+                                !room.blocked_reason && !room.maintenance_open,
+                            )
                             .map((room) => (
                               <option key={room.id} value={room.id}>
                                 {room.number} · {room.room_type} ·{" "}
@@ -792,6 +882,34 @@ function StaffWeb() {
                             ))}
                         </select>
                       </label>
+                      {roomId && (
+                        <label>
+                          {tr("Rate plan", "Mpango wa bei")}
+                          <select
+                            value={ratePlanId}
+                            onChange={(event) =>
+                              setRatePlanId(event.target.value)
+                            }
+                          >
+                            <option value="">
+                              {tr("Room base rate", "Bei ya msingi ya chumba")}
+                            </option>
+                            {bookingRates.data?.plans
+                              .filter(
+                                (plan) =>
+                                  plan.active &&
+                                  plan.room_type ===
+                                    roomItems.find((room) => room.id === roomId)
+                                      ?.room_type,
+                              )
+                              .map((plan) => (
+                                <option key={plan.id} value={plan.id}>
+                                  {plan.name} · {money(plan.nightly_rate_tzs)}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                      )}
                       <div className="ks-form-pair">
                         <label>
                           {tr("Arrival", "Kuwasili")}
@@ -825,6 +943,18 @@ function StaffWeb() {
                         />
                       </label>
                       <div className="ks-form-note">
+                        {bookingQuote.isPending && roomId
+                          ? tr("Checking quote… ", "Tunaangalia bei… ")
+                          : null}
+                        {bookingQuote.data
+                          ? tr(
+                              `Quote for ${bookingQuote.data.quote.nights} night(s): ${money(bookingQuote.data.quote.total_tzs)}. `,
+                              `Makadirio ya usiku ${bookingQuote.data.quote.nights}: ${money(bookingQuote.data.quote.total_tzs)}. `,
+                            )
+                          : null}
+                        {bookingQuote.error && roomId
+                          ? `${String(bookingQuote.error)} `
+                          : null}
                         {tr(
                           "The room charge is recorded in TZS. Taxes and fiscal receipts are not configured.",
                           "Gharama ya chumba inaandikwa kwa TZS. Kodi na risiti za fedha bado hazijawekwa.",
@@ -834,7 +964,10 @@ function StaffWeb() {
                         className="ks-button"
                         type="submit"
                         disabled={
-                          mutation.isPending || !roomId || departure <= arrival
+                          mutation.isPending ||
+                          !roomId ||
+                          departure <= arrival ||
+                          !bookingQuote.data
                         }
                       >
                         {mutation.isPending
@@ -897,6 +1030,28 @@ function StaffWeb() {
                         {tr("Check in", "Mpokee mgeni")}
                       </button>
                     )}
+                    {canDesk && selected.status === "reserved" && (
+                      <button
+                        className="ks-quiet-action"
+                        disabled={mutation.isPending}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              tr(
+                                "Cancel this reservation? Any payment will remain as a refund liability until a refund is recorded.",
+                                "Ghairi nafasi hii? Malipo yatabaki kama deni la kurejesha hadi marejesho yaandikwe.",
+                              ),
+                            )
+                          )
+                            run({
+                              path: `${base}/reservations/${selected.id}/cancel`,
+                              method: "POST",
+                            });
+                        }}
+                      >
+                        {tr("Cancel reservation", "Ghairi nafasi")}
+                      </button>
+                    )}
                     {canDesk && selected.status === "inhouse" && (
                       <button
                         className="ks-button"
@@ -950,6 +1105,10 @@ function StaffWeb() {
                             const body = {
                               amount_tzs: Number(paymentAmount),
                               method: paymentMethod,
+                              reference:
+                                paymentMethod === "cash"
+                                  ? null
+                                  : paymentReference.trim(),
                             };
                             const fingerprint = `${selected.id}:${JSON.stringify(body)}`;
                             if (paymentAttempt.current?.body !== fingerprint)
@@ -967,6 +1126,7 @@ function StaffWeb() {
                               () => {
                                 paymentAttempt.current = null;
                                 setPaymentAmount("");
+                                setPaymentReference("");
                               },
                             );
                           }}
@@ -1015,6 +1175,19 @@ function StaffWeb() {
                               </option>
                             </select>
                           </label>
+                          {paymentMethod !== "cash" && (
+                            <label>
+                              {tr("Provider reference", "Rejea ya mtoa huduma")}
+                              <input
+                                required
+                                maxLength={100}
+                                value={paymentReference}
+                                onChange={(event) =>
+                                  setPaymentReference(event.target.value)
+                                }
+                              />
+                            </label>
+                          )}
                           <button
                             className="ks-button"
                             type="submit"
@@ -1030,6 +1203,206 @@ function StaffWeb() {
                           </button>
                         </form>
                       )}
+                    {canFinance &&
+                      (folio.data?.entries.some(
+                        (entry) => entry.kind === "payment",
+                      ) ??
+                        false) && (
+                        <form
+                          className="ks-form ks-payment"
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            run(
+                              {
+                                path: `${base}/reservations/${selected.id}/refunds`,
+                                method: "POST",
+                                requestKey: newKey(),
+                                body: {
+                                  payment_entry_id: refundPaymentId,
+                                  amount_tzs: Number(refundAmount),
+                                  reason: refundReason.trim(),
+                                  reference: refundReference.trim(),
+                                },
+                              },
+                              () => {
+                                setRefundAmount("");
+                                setRefundReason("");
+                                setRefundReference("");
+                              },
+                            );
+                          }}
+                        >
+                          <h3>
+                            {tr(
+                              "Record an external refund",
+                              "Andika marejesho ya nje",
+                            )}
+                          </h3>
+                          <p className="ks-hint">
+                            {tr(
+                              "Only record a refund after money has actually been returned. This does not send funds.",
+                              "Andika marejesho baada ya fedha kurudishwa kweli. Hii haitumi fedha.",
+                            )}
+                          </p>
+                          <label>
+                            {tr("Original payment", "Malipo ya awali")}
+                            <select
+                              required
+                              value={refundPaymentId}
+                              onChange={(event) =>
+                                setRefundPaymentId(event.target.value)
+                              }
+                            >
+                              <option value="">
+                                {tr("Choose payment", "Chagua malipo")}
+                              </option>
+                              {folio.data?.entries
+                                .filter((entry) => entry.kind === "payment")
+                                .map((entry) => (
+                                  <option value={entry.id} key={entry.id}>
+                                    {money(-Number(entry.amount_tzs))} ·{" "}
+                                    {entry.payment_method} ·{" "}
+                                    {entry.external_reference ||
+                                      date(entry.created_at)}
+                                  </option>
+                                ))}
+                            </select>
+                          </label>
+                          <label>
+                            {tr(
+                              "Amount refunded (TZS)",
+                              "Kiasi kilichorejeshwa (TZS)",
+                            )}
+                            <input
+                              type="number"
+                              min="1"
+                              required
+                              value={refundAmount}
+                              onChange={(event) =>
+                                setRefundAmount(event.target.value)
+                              }
+                            />
+                          </label>
+                          <label>
+                            {tr("Reason", "Sababu")}
+                            <input
+                              required
+                              minLength={3}
+                              maxLength={300}
+                              value={refundReason}
+                              onChange={(event) =>
+                                setRefundReason(event.target.value)
+                              }
+                            />
+                          </label>
+                          <label>
+                            {tr("Refund reference", "Rejea ya marejesho")}
+                            <input
+                              required
+                              maxLength={100}
+                              value={refundReference}
+                              onChange={(event) =>
+                                setRefundReference(event.target.value)
+                              }
+                            />
+                          </label>
+                          <button
+                            className="ks-button"
+                            disabled={mutation.isPending || !refundPaymentId}
+                          >
+                            {tr("Record refund", "Andika marejesho")}
+                          </button>
+                        </form>
+                      )}
+                    {canFinance && (
+                      <div className="ks-document-tools">
+                        <h3>
+                          {tr("Commercial documents", "Nyaraka za biashara")}
+                        </h3>
+                        <p className="ks-hint">
+                          {tr(
+                            "Statements and pro formas are snapshots, not tax invoices or fiscal receipts.",
+                            "Taarifa na makadirio ni nakala za rekodi, si ankara za kodi au risiti za fiskali.",
+                          )}
+                        </p>
+                        <div className="ks-ops-actions">
+                          {(["statement", "pro_forma"] as const).map((kind) => (
+                            <button
+                              key={kind}
+                              type="button"
+                              disabled={mutation.isPending}
+                              onClick={() =>
+                                run({
+                                  path: `${base}/reservations/${selected.id}/documents`,
+                                  method: "POST",
+                                  body: { kind, locale },
+                                })
+                              }
+                            >
+                              {kind === "statement"
+                                ? tr("Create statement", "Tengeneza taarifa")
+                                : tr("Create pro forma", "Tengeneza makadirio")}
+                            </button>
+                          ))}
+                        </div>
+                        {documents.data?.documents.map((document) => (
+                          <button
+                            key={document.id}
+                            className="ks-document-link"
+                            onClick={() =>
+                              setOpenDocumentId(
+                                openDocumentId === document.id
+                                  ? ""
+                                  : document.id,
+                              )
+                            }
+                          >
+                            {document.kind.replaceAll("_", " ")} #
+                            {document.document_number} →
+                          </button>
+                        ))}
+                        {documents.data?.documents
+                          .filter((document) => document.id === openDocumentId)
+                          .map((document) => (
+                            <div className="ks-document" key={document.id}>
+                              <span className="ks-eyebrow">
+                                {tr("Commercial record", "Rekodi ya biashara")}
+                              </span>
+                              <h3>{document.snapshot.property_name}</h3>
+                              <p>
+                                {document.kind.replaceAll("_", " ")} #
+                                {document.document_number}
+                              </p>
+                              <p>
+                                {document.snapshot.reservation.guest_name} ·{" "}
+                                {date(document.snapshot.reservation.arrival)} –{" "}
+                                {date(document.snapshot.reservation.departure)}
+                              </p>
+                              {document.snapshot.entries.map((entry) => (
+                                <div className="ks-folio-row" key={entry.id}>
+                                  <span>{entry.description}</span>
+                                  <strong>{money(entry.amount_tzs)}</strong>
+                                </div>
+                              ))}
+                              <div className="ks-folio-row">
+                                <strong>{tr("Balance", "Salio")}</strong>
+                                <strong>
+                                  {money(document.snapshot.balance_tzs)}
+                                </strong>
+                              </div>
+                              <p className="ks-hint">
+                                {document.snapshot.notice}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => window.print()}
+                              >
+                                {tr("Print record", "Chapisha rekodi")}
+                              </button>
+                            </div>
+                          ))}
+                      </div>
+                    )}
                   </section>
                 )}
               </div>
@@ -1142,12 +1515,12 @@ function StaffWeb() {
                         <span className="ks-room-number">{room.number}</span>
                         <Status
                           value={
-                            room.blocked_reason
+                            room.blocked_reason || room.maintenance_open
                               ? "blocked"
                               : room.housekeeping_status
                           }
                           label={
-                            room.blocked_reason
+                            room.blocked_reason || room.maintenance_open
                               ? tr("Blocked", "Kimezuiwa")
                               : status(room.housekeeping_status)
                           }
@@ -1158,8 +1531,14 @@ function StaffWeb() {
                         {money(room.nightly_rate_tzs)}{" "}
                         <span>{tr("per night", "kwa usiku")}</span>
                       </p>
-                      {room.blocked_reason && (
-                        <div className="ks-blocked">{room.blocked_reason}</div>
+                      {(room.blocked_reason || room.maintenance_open) && (
+                        <div className="ks-blocked">
+                          {room.blocked_reason ||
+                            tr(
+                              "Open maintenance ticket",
+                              "Tiketi ya matengenezo iko wazi",
+                            )}
+                        </div>
                       )}
                       {canHousekeep && (
                         <div className="ks-status-actions">
@@ -1273,6 +1652,15 @@ function StaffWeb() {
               </section>
             </>
           )}
+          {page === "operations" && (
+            <OperationsWeb
+              key={property.id}
+              base={base}
+              property={property}
+              rooms={roomItems}
+              locale={locale}
+            />
+          )}
         </main>
         <footer className="ks-footer">
           {tr(
@@ -1291,7 +1679,7 @@ function StaffWeb() {
         className="ks-mobile-nav"
         aria-label={tr("Main navigation", "Urambazaji mkuu")}
       >
-        {(["today", "reservations", "rooms", "finance"] as const)
+        {(["today", "reservations", "rooms", "finance", "operations"] as const)
           .filter((value) => value !== "finance" || canFinance)
           .map((value) => (
             <button
@@ -1310,6 +1698,7 @@ function StaffWeb() {
                   reservations: tr("Stays", "Nafasi"),
                   rooms: tr("Rooms", "Vyumba"),
                   finance: tr("Folio", "Hesabu"),
+                  operations: tr("More", "Zaidi"),
                 }[value]
               }
             </button>
