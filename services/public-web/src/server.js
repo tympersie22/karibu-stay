@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import http from "node:http";
 import { readFile } from "node:fs/promises";
 
@@ -11,6 +12,11 @@ if (!api || !slug || !origin || !/^https?:\/\//.test(origin) || !bookingToken)
   );
 const css = await readFile(new URL("../public/site.css", import.meta.url));
 const script = await readFile(new URL("../public/site.js", import.meta.url));
+const assetVersion = createHash("sha256")
+  .update(css)
+  .update(script)
+  .digest("hex")
+  .slice(0, 12);
 const safe = (value) =>
   String(value ?? "").replace(
     /[&<>"']/g,
@@ -60,7 +66,7 @@ const html = (site, locale) => {
   <title>${safe(title)}</title><meta name="description" content="${safe(description.slice(0, 160))}">
   <link rel="canonical" href="${safe(canonical)}"><link rel="alternate" hreflang="en" href="${safe(origin)}/en"><link rel="alternate" hreflang="sw" href="${safe(origin)}/sw"><link rel="alternate" hreflang="x-default" href="${safe(origin)}/en">
   <meta property="og:type" content="website"><meta property="og:title" content="${safe(title)}"><meta property="og:description" content="${safe(description.slice(0, 160))}"><meta property="og:url" content="${safe(canonical)}">
-  ${site.is_reference ? '<meta name="robots" content="noindex,nofollow">' : ""}<meta name="theme-color" content="#f5f3ed"><link rel="stylesheet" href="/site.css">${site.is_reference ? "" : `<script type="application/ld+json">${jsonLd}</script>`}<script defer src="/site.js"></script></head>
+  ${site.is_reference ? '<meta name="robots" content="noindex,nofollow">' : ""}<meta name="theme-color" content="#f5f3ed"><link rel="stylesheet" href="/site.css?v=${assetVersion}">${site.is_reference ? "" : `<script type="application/ld+json">${jsonLd}</script>`}<script defer src="/site.js?v=${assetVersion}"></script></head>
   <body data-locale="${locale}" data-reference="${!!site.is_reference}" data-booking="${site.booking_enabled ? "true" : "false"}">
     ${site.is_reference ? `<div class="reference-notice"><strong>${sw ? "Hoteli ya mfano" : "Reference hotel"}</strong> · ${sw ? "The Quiet Stay ni hoteli ya kubuni. Hakuna malazi halisi wala malipo. Tumia taarifa za mfano pekee." : "The Quiet Stay is fictional. No real accommodation or payments. Use sample details only."}</div>` : ""}
     <a class="skip" href="#main">${sw ? "Ruka hadi maudhui" : "Skip to content"}</a>
