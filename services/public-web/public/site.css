@@ -534,3 +534,15 @@ footer {
 .booking button[hidden] {
   display: none !important;
 }
+
+.reference-notice {
+  padding: 12px 24px;
+  background: #214b3e;
+  color: #f3f5ef;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.reference-notice strong {
+  font-weight: 600;
+}

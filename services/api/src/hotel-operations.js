@@ -202,7 +202,7 @@ export function createHotelOperations({
     assert(/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug), "invalid_slug");
     const site = (
       await pool.query(
-        `SELECT s.*, p.name, p.jurisdiction FROM public_sites s
+        `SELECT s.*, p.name, p.jurisdiction, p.is_reference FROM public_sites s
       JOIN properties p ON p.id = s.property_id WHERE s.slug = $1 AND s.published`,
         [slug],
       )
@@ -221,6 +221,7 @@ export function createHotelOperations({
           name: site.name,
           slug,
           jurisdiction: site.jurisdiction,
+          is_reference: site.is_reference,
           tagline_en: site.tagline_en,
           tagline_sw: site.tagline_sw,
           description_en: site.description_en,
@@ -228,14 +229,20 @@ export function createHotelOperations({
           contact_email: site.contact_email,
           booking_enabled:
             site.booking_enabled &&
-            process.env.PUBLIC_INQUIRIES_ENABLED === "true",
+            (process.env.PUBLIC_INQUIRIES_ENABLED === "true" ||
+              (site.is_reference &&
+                site.property_id === process.env.REFERENCE_PROPERTY_ID)),
           room_types: types.rows,
         },
       });
     }
     if (
       !site.booking_enabled ||
-      process.env.PUBLIC_INQUIRIES_ENABLED !== "true"
+      !(
+        process.env.PUBLIC_INQUIRIES_ENABLED === "true" ||
+        (site.is_reference &&
+          site.property_id === process.env.REFERENCE_PROPERTY_ID)
+      )
     )
       throw new ApiError(404, "not_found");
     if (
@@ -328,6 +335,8 @@ export function createHotelOperations({
       const roomId = id(body.room_id),
         guestName = text(body.guest_name, 2, 200);
       const guestEmail = emailAddress(body.guest_email);
+      if (site.is_reference)
+        assert(guestEmail.endsWith(".example"), "reference_email_required");
       const adults = body.adults;
       assert(Number.isInteger(adults) && adults >= 1 && adults <= 20);
       const locale = choice(body.guest_locale ?? "en", ["en", "sw"]);
@@ -613,8 +622,8 @@ export function createHotelOperations({
           if (!room.rowCount) throw new ApiError(404, "room_not_found");
           const next = (
             await db.query(
-              `INSERT INTO maintenance_tickets (property_id,room_id,title,priority,notes)
-            VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+              `INSERT INTO maintenance_tickets (property_id,room_id,title,priority,notes,checklist)
+            VALUES ($1,$2,$3,$4,$5,'[{"label":"Inspect and diagnose","done":false},{"label":"Complete repair","done":false},{"label":"Test and hand back to housekeeping","done":false}]'::jsonb) RETURNING *`,
               [propertyId, roomId, title, priority, notes],
             )
           ).rows[0];
@@ -644,6 +653,12 @@ export function createHotelOperations({
             )
           ).rows[0];
           if (!prior) throw new ApiError(404, "maintenance_not_found");
+          if (
+            status === "resolved" &&
+            (Number(prior.requested_extra_tzs) > 0 ||
+              prior.checklist?.some((item) => !item.done))
+          )
+            throw new ApiError(409, "work_incomplete");
           const next = (
             await db.query(
               `UPDATE maintenance_tickets SET status=$3,
@@ -1215,7 +1230,7 @@ export function createHotelOperations({
     }
     if (resource === "public-site" && parts.length === 4) {
       if (req.method === "GET") {
-        await access(pool, propertyId, subject, "manage");
+        const property = await access(pool, propertyId, subject, "manage");
         const site =
           (
             await pool.query(
@@ -1223,7 +1238,16 @@ export function createHotelOperations({
               [propertyId],
             )
           ).rows[0] ?? null;
-        return send(res, 200, { site });
+        return send(res, 200, {
+          site: site
+            ? {
+                ...site,
+                preview_url: property.is_reference
+                  ? process.env.REFERENCE_SITE_ORIGIN
+                  : undefined,
+              }
+            : null,
+        });
       }
       if (req.method === "POST") {
         const body = await json(req);
@@ -1243,7 +1267,8 @@ export function createHotelOperations({
         );
         if (
           (body.published || body.booking_enabled) &&
-          process.env.PUBLIC_SITE_PUBLISHING_ENABLED !== "true"
+          process.env.PUBLIC_SITE_PUBLISHING_ENABLED !== "true" &&
+          propertyId !== process.env.REFERENCE_PROPERTY_ID
         ) {
           throw new ApiError(409, "publishing_disabled");
         }

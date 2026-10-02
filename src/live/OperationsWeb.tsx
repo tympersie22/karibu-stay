@@ -53,6 +53,7 @@ type Site = {
   description_en: string;
   description_sw: string;
   contact_email: string;
+  preview_url?: string;
   published: boolean;
   booking_enabled: boolean;
 };
@@ -88,11 +89,17 @@ export function OperationsWeb({
   property,
   rooms,
   locale,
+  initialSection = "rates",
+  onSectionChange,
+  onWorkOrder,
 }: {
   base: string;
   property: Property;
   rooms: Room[];
   locale: "en" | "sw";
+  initialSection?: Section;
+  onSectionChange?: (section: Section) => void;
+  onWorkOrder?: (id: string) => void;
 }) {
   const { getToken } = useAuth();
   const qc = useQueryClient();
@@ -117,7 +124,7 @@ export function OperationsWeb({
       ["website", t("Public site", "Tovuti ya umma"), canManage],
     ] as const
   ).filter((item) => item[2]);
-  const [section, setSection] = useState<Section>("rates");
+  const [section, setSection] = useState<Section>(initialSection);
   const [notice, setNotice] = useState<{
     text: string;
     error?: boolean;
@@ -248,6 +255,8 @@ export function OperationsWeb({
         ),
       });
       for (const key of [
+        "workspace",
+        "work-order",
         "ops-rates",
         "ops-maintenance",
         "ops-inquiries",
@@ -422,7 +431,10 @@ export function OperationsWeb({
           <span className="ks-eyebrow">
             {t("Hotel controls", "Udhibiti wa hoteli")}
           </span>
-          <h1>{t("Operations", "Uendeshaji")}</h1>
+          <h1>
+            {sections.find((item) => item[0] === section)?.[1] ??
+              t("Operations", "Uendeshaji")}
+          </h1>
           <p>
             {t(
               "Rates, requests and records in one calm workspace.",
@@ -444,6 +456,7 @@ export function OperationsWeb({
             type="button"
             onClick={() => {
               setSection(key);
+              onSectionChange?.(key);
               setNotice(null);
             }}
           >
@@ -675,38 +688,13 @@ export function OperationsWeb({
                     </small>
                     {ticket.notes && <p>{ticket.notes}</p>}
                   </div>
-                  {canManage && ticket.status !== "resolved" && (
-                    <div className="ks-ops-actions">
-                      {ticket.status === "open" && (
-                        <button
-                          disabled={action.isPending}
-                          onClick={() =>
-                            run(
-                              `${base}/maintenance/${ticket.id}`,
-                              { status: "in_progress" },
-                              undefined,
-                              "PATCH",
-                            )
-                          }
-                        >
-                          {t("Start", "Anza")}
-                        </button>
-                      )}
-                      <button
-                        disabled={action.isPending}
-                        onClick={() =>
-                          run(
-                            `${base}/maintenance/${ticket.id}`,
-                            { status: "resolved" },
-                            undefined,
-                            "PATCH",
-                          )
-                        }
-                      >
-                        {t("Resolve", "Maliza")}
-                      </button>
-                    </div>
-                  )}
+                  <button
+                    className="ks-quiet-action"
+                    onClick={() => onWorkOrder?.(ticket.id)}
+                  >
+                    {t("Open work order", "Fungua kazi")}{" "}
+                    <span aria-hidden="true">→</span>
+                  </button>
                 </article>
               ))
             ) : (
@@ -730,7 +718,10 @@ export function OperationsWeb({
                       notes: ticketNotes,
                       priority: ticketPriority,
                     },
-                    () => {
+                    (result) => {
+                      const created = result.ticket as
+                        { id: string } | undefined;
+                      if (created) onWorkOrder?.(created.id);
                       setTicketTitle("");
                       setTicketNotes("");
                     },
@@ -1189,10 +1180,15 @@ export function OperationsWeb({
           <section className="ks-panel">
             <h2>{t("Hotel website content", "Maudhui ya tovuti ya hoteli")}</h2>
             <p className="ks-hint">
-              {t(
-                "Save bilingual copy as a draft. Publishing remains locked until the hotel authorizes its public identity and guest-data flow.",
-                "Hifadhi maudhui ya lugha mbili kama rasimu. Uchapishaji umefungwa hadi hoteli iridhie utambulisho na matumizi ya taarifa za wageni.",
-              )}
+              {property.is_reference
+                ? t(
+                    "Explore the complete bilingual hotel website using fictional content. Search indexing is disabled.",
+                    "Jaribu tovuti kamili ya lugha mbili kwa maudhui ya kubuni. Uorodheshaji wa utafutaji umezimwa.",
+                  )
+                : t(
+                    "Prepare your bilingual hotel story, room offers and booking contact.",
+                    "Andaa maelezo ya hoteli kwa lugha mbili, vyumba na mawasiliano.",
+                  )}
             </p>
             <form
               className="ks-form"
@@ -1262,12 +1258,24 @@ export function OperationsWeb({
                 />
               </label>
               <button className="ks-button" disabled={action.isPending}>
-                {t("Save site draft", "Hifadhi rasimu ya tovuti")}
+                {property.is_reference
+                  ? t("Save website content", "Hifadhi maudhui ya tovuti")
+                  : t("Save site draft", "Hifadhi rasimu ya tovuti")}
               </button>
             </form>
           </section>
           <section className="ks-panel">
             <h2>{t("Publication status", "Hali ya uchapishaji")}</h2>
+            {site.data?.site?.preview_url && (
+              <a
+                className="ks-button ks-preview-link"
+                href={`${site.data.site.preview_url}/${locale}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {t("Open hotel website", "Fungua tovuti ya hoteli")} ↗
+              </a>
+            )}
             <div className="ks-ops-item">
               <strong>
                 {site.data?.site?.slug ||
@@ -1280,10 +1288,15 @@ export function OperationsWeb({
               </small>
             </div>
             <p className="ks-hint">
-              {t(
-                "The public site is a separate service. Search indexing and booking requests stay disabled until publication is approved.",
-                "Tovuti ya umma ni huduma tofauti. Uorodheshaji wa injini za utafutaji na maombi ya nafasi hubaki vimezimwa hadi uchapishaji uidhinishwe.",
-              )}
+              {property.is_reference
+                ? t(
+                    "This is a reference hotel. Guests and payments are fictional; the preview cannot sell real accommodation.",
+                    "Hii ni hoteli ya mfano. Wageni na malipo ni vya kubuni; hakuna malazi halisi yanayouzwa.",
+                  )
+                : t(
+                    "Search indexing and booking requests remain disabled until publication is approved.",
+                    "Uorodheshaji na maombi ya nafasi vimezimwa hadi uchapishaji uidhinishwe.",
+                  )}
             </p>
           </section>
         </div>

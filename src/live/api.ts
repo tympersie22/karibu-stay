@@ -6,6 +6,9 @@ export type Property = {
   jurisdiction: "mainland" | "zanzibar";
   default_locale: "en" | "sw";
   role: "owner" | "manager" | "front_desk" | "housekeeping" | "finance";
+  is_reference?: boolean;
+  reference_seeded_at?: string | null;
+  reference_setup_allowed?: boolean;
 };
 export type Room = {
   id: string;
@@ -84,6 +87,18 @@ export async function api<T>(
 }
 function translateError(code: string, sw: boolean) {
   const messages: Record<string, [string, string]> = {
+    work_incomplete: [
+      "Complete the checklist and resolve pending costs first.",
+      "Kamilisha orodha na uamue gharama zinazosubiri kwanza.",
+    ],
+    no_pending_approval: [
+      "This cost request has already been handled.",
+      "Ombi hili la gharama tayari limeshughulikiwa.",
+    ],
+    reference_setup_disabled: [
+      "Reference setup is not enabled for this property.",
+      "Mpangilio wa hoteli ya mfano haujawashwa hapa.",
+    ],
     room_unavailable: [
       "That room was booked by someone else. Refresh availability.",
       "Chumba hiki kimehifadhiwa na mtu mwingine. Sasisha upatikanaji.",

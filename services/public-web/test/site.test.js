@@ -8,6 +8,7 @@ let site,
   upstream,
   base,
   published = true,
+  reference = false,
   seenToken = null;
 before(async () => {
   upstream = http.createServer(async (req, res) => {
@@ -35,6 +36,7 @@ before(async () => {
       JSON.stringify({
         site: {
           name: "Test <Hotel>",
+          is_reference: reference,
           jurisdiction: "zanzibar",
           tagline_en: "Rest by the <sea>",
           tagline_sw: "Pumzika karibu na bahari",
@@ -116,6 +118,23 @@ test("serves sitemap and proxies booking with a server-only credential", async (
   assert.doesNotMatch(
     await (await fetch(base + "/en")).text(),
     /private-test-token/,
+  );
+});
+test("reference property supports exploration without search indexing or real guest contacts", async () => {
+  reference = true;
+  const response = await fetch(base + "/en"),
+    markup = await response.text();
+  assert.equal(response.headers.get("x-robots-tag"), "noindex, nofollow");
+  assert.match(markup, /The Quiet Stay is fictional/);
+  assert.match(markup, /alex@guest.example/);
+  assert.doesNotMatch(markup, /application\/ld\+json/);
+  assert.match(
+    await (await fetch(base + "/robots.txt")).text(),
+    /Disallow: \//,
+  );
+  assert.doesNotMatch(
+    await (await fetch(base + "/sitemap.xml")).text(),
+    /<loc>/,
   );
 });
 test("returns noindex when the property is unpublished", async () => {

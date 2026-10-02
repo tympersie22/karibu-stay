@@ -4,6 +4,7 @@ import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { Pool } from "pg";
+import { seedReferenceHotel } from "../src/reference-hotel.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl || !/karibu_ops_test_/.test(databaseUrl)) {
@@ -312,6 +313,23 @@ test("check-in, role-limited payment recording and check-out are auditable", asy
   );
   assert.equal(checkInTicket.status, 201);
   assert.equal(
+    (
+      await request(
+        `/v1/properties/${p1}/work-orders/${checkInTicket.body.ticket.id}`,
+        "owner_test",
+        "PATCH",
+        {
+          action: "checklist",
+          checklist: checkInTicket.body.ticket.checklist.map((item) => ({
+            ...item,
+            done: true,
+          })),
+        },
+      )
+    ).status,
+    200,
+  );
+  assert.equal(
     (await request(path + "/check-in", "desk_test", "POST")).body.error,
     "room_not_ready",
   );
@@ -469,6 +487,23 @@ test("rate calendar snapshots, maintenance blocks, cancellation and refunds pres
     priority: "urgent",
   });
   assert.equal(ticket.status, 201);
+  assert.equal(
+    (
+      await request(
+        root + `/work-orders/${ticket.body.ticket.id}`,
+        "owner_test",
+        "PATCH",
+        {
+          action: "checklist",
+          checklist: ticket.body.ticket.checklist.map((item) => ({
+            ...item,
+            done: true,
+          })),
+        },
+      )
+    ).status,
+    200,
+  );
   const input = {
     room_id: suiteId,
     rate_plan_id: planId,
@@ -947,5 +982,211 @@ test("public SEO data, inquiry, staff confirmation and reports remain property-s
       )
     ).body.report.room_nights,
     0,
+  );
+});
+
+test("reference hotel seeds once and supports scoped workspace and work-order approvals", async () => {
+  const org = (
+    await db.query(
+      "INSERT INTO organizations(name) VALUES('Reference workspace') RETURNING id",
+    )
+  ).rows[0].id;
+  const property = (
+    await db.query(
+      "INSERT INTO properties(organization_id,name,jurisdiction) VALUES($1,'The Quiet Stay','zanzibar') RETURNING id",
+      [org],
+    )
+  ).rows[0].id;
+  await db.query(
+    "INSERT INTO staff_memberships(organization_id,identity_subject,role) VALUES($1,'reference_owner','owner'),($1,'reference_house','housekeeping')",
+    [org],
+  );
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await seedReferenceHotel(
+      client,
+      property,
+      "reference_owner",
+    );
+    assert.equal(result.rooms, 16);
+    assert.ok(result.reservations > 90);
+    assert.deepEqual(
+      await seedReferenceHotel(client, property, "reference_owner"),
+      { seeded: false, already_configured: true },
+    );
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+  const root = `/v1/properties/${property}`;
+  const overview = await request(
+    root + "/workspace?days=14",
+    "reference_owner",
+  );
+  assert.equal(overview.status, 200);
+  const w = overview.body.workspace;
+  assert.equal(w.rooms.length, 16);
+  assert.equal(w.daily.length, 14);
+  assert.equal(w.team.length, 4);
+  assert.equal(w.inquiry_count, 3);
+  assert.equal(w.rooms.filter((r) => r.occupied).length, 6);
+  assert.ok(w.daily.some((d) => Number(d.revenue_tzs) > 0));
+  assert.equal((await request(root + "/workspace", "other_test")).status, 404);
+  assert.equal(
+    (await request(root + "/workspace?days=999", "reference_owner")).status,
+    400,
+  );
+  const restricted = (await request(root + "/workspace", "reference_house"))
+    .body.workspace;
+  assert.equal(restricted.cash, null);
+  assert.equal(restricted.inquiry_count, 0);
+  assert.ok(restricted.daily.every((d) => d.revenue_tzs === null));
+  assert.deepEqual(restricted.sources, []);
+  // Setup is disabled everywhere unless a deployment explicitly selects this property.
+  assert.equal(
+    (await request(root + "/reference/setup", "reference_owner", "POST"))
+      .status,
+    403,
+  );
+  const ticket = w.tickets.find((t) => t.status === "open");
+  const path = root + `/work-orders/${ticket.id}`;
+  assert.equal((await request(path, "other_test")).status, 404);
+  assert.equal(
+    (
+      await request(path, "reference_house", "PATCH", {
+        action: "note",
+        note: "Unauthorized modification",
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
+    (await request(path, "reference_owner", "PATCH", { action: "resolve" }))
+      .body.error,
+    "work_incomplete",
+  );
+  const alien = (
+    await db.query(
+      "INSERT INTO property_team(property_id,name,role) VALUES($1,'Other technician','Maintenance') RETURNING id",
+      [p2],
+    )
+  ).rows[0].id;
+  const assignment = {
+    action: "assign",
+    assigned_to: alien,
+    estimate_tzs: 85000,
+    due_at: new Date(Date.now() + 86400000).toISOString(),
+  };
+  assert.equal(
+    (await request(path, "reference_owner", "PATCH", assignment)).body.error,
+    "assignee_not_found",
+  );
+  assignment.assigned_to = w.team.find((t) => t.role === "Maintenance").id;
+  const assigned = await request(path, "reference_owner", "PATCH", assignment);
+  assert.equal(assigned.status, 200);
+  assert.equal(assigned.body.ticket.status, "in_progress");
+  assert.equal(Number(assigned.body.ticket.approved_tzs), 85000);
+  assert.equal(
+    (
+      await request(path, "reference_owner", "PATCH", {
+        action: "request_extra",
+        amount_tzs: 15000,
+        reason: "Replacement connector",
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await request(path, "reference_owner", "PATCH", {
+        action: "approve_extra",
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await request(path, "reference_owner", "PATCH", {
+        action: "approve_extra",
+      })
+    ).body.error,
+    "no_pending_approval",
+  );
+  const checklist = ticket.checklist.map((item) => ({ ...item, done: true }));
+  assert.equal(
+    (
+      await request(path, "reference_owner", "PATCH", {
+        action: "checklist",
+        checklist,
+      })
+    ).status,
+    200,
+  );
+  const resolved = await request(path, "reference_owner", "PATCH", {
+    action: "resolve",
+  });
+  assert.equal(resolved.status, 200);
+  assert.equal(Number(resolved.body.ticket.approved_tzs), 100000);
+  assert.equal(
+    (
+      await db.query("SELECT housekeeping_status FROM rooms WHERE id=$1", [
+        ticket.room_id,
+      ])
+    ).rows[0].housekeeping_status,
+    "inspect",
+  );
+  const events = (await request(path, "reference_owner")).body.events;
+  assert.ok(events.some((e) => e.action === "approve_extra"));
+  assert.ok(events.some((e) => e.action === "resolve"));
+  // Public reference requests cannot collect a real guest's contact address.
+  const refSite = await request("/v1/public/sites/the-quiet-stay");
+  assert.equal(refSite.body.site.is_reference, true);
+  const arrival = new Date(Date.now() + 30 * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  const departure = new Date(Date.now() + 32 * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  const available = await request(
+    `/v1/public/sites/the-quiet-stay/availability?arrival=${arrival}&departure=${departure}&adults=2`,
+  );
+  assert.equal(available.status, 200);
+  const offer = available.body.offers[0];
+  const inquiry = {
+    room_id: offer.room_id,
+    rate_plan_id: offer.rate_plan_id,
+    arrival,
+    departure,
+    adults: 2,
+    guest_name: "Alex Example",
+    guest_email: "person@realhotel.com",
+    guest_locale: "en",
+  };
+  assert.equal(
+    (
+      await request(
+        "/v1/public/sites/the-quiet-stay/inquiries",
+        null,
+        "POST",
+        inquiry,
+      )
+    ).body.error,
+    "reference_email_required",
+  );
+  inquiry.guest_email = "alex@guest.example";
+  assert.equal(
+    (
+      await request(
+        "/v1/public/sites/the-quiet-stay/inquiries",
+        null,
+        "POST",
+        inquiry,
+      )
+    ).status,
+    201,
   );
 });

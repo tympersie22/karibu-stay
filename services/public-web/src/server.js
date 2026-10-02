@@ -60,8 +60,9 @@ const html = (site, locale) => {
   <title>${safe(title)}</title><meta name="description" content="${safe(description.slice(0, 160))}">
   <link rel="canonical" href="${safe(canonical)}"><link rel="alternate" hreflang="en" href="${safe(origin)}/en"><link rel="alternate" hreflang="sw" href="${safe(origin)}/sw"><link rel="alternate" hreflang="x-default" href="${safe(origin)}/en">
   <meta property="og:type" content="website"><meta property="og:title" content="${safe(title)}"><meta property="og:description" content="${safe(description.slice(0, 160))}"><meta property="og:url" content="${safe(canonical)}">
-  <meta name="theme-color" content="#f5f3ed"><link rel="stylesheet" href="/site.css"><script type="application/ld+json">${jsonLd}</script><script defer src="/site.js"></script></head>
+  ${site.is_reference ? '<meta name="robots" content="noindex,nofollow">' : ""}<meta name="theme-color" content="#f5f3ed"><link rel="stylesheet" href="/site.css">${site.is_reference ? "" : `<script type="application/ld+json">${jsonLd}</script>`}<script defer src="/site.js"></script></head>
   <body data-locale="${locale}" data-booking="${site.booking_enabled ? "true" : "false"}">
+    ${site.is_reference ? `<div class="reference-notice"><strong>${sw ? "Hoteli ya mfano" : "Reference hotel"}</strong> · ${sw ? "The Quiet Stay ni hoteli ya kubuni. Hakuna malazi halisi wala malipo. Tumia taarifa za mfano pekee." : "The Quiet Stay is fictional. No real accommodation or payments. Use sample details only."}</div>` : ""}
     <a class="skip" href="#main">${sw ? "Ruka hadi maudhui" : "Skip to content"}</a>
     <header class="top"><a class="wordmark" href="/${locale}">${safe(site.name)}<span>.</span></a>
       <nav aria-label="${sw ? "Urambazaji" : "Navigation"}"><a href="#stay">${sw ? "Ukaaji" : "The stay"}</a><a href="#rooms">${sw ? "Vyumba" : "Rooms"}</a><a href="#contact">${sw ? "Mawasiliano" : "Contact"}</a></nav>
@@ -78,8 +79,8 @@ const html = (site, locale) => {
         <form id="booking-form" ${site.booking_enabled ? "" : "hidden"}>
           <div class="form-row"><label>${sw ? "Kuwasili" : "Arrival"}<input required type="date" name="arrival"></label><label>${sw ? "Kuondoka" : "Departure"}<input required type="date" name="departure"></label><label>${sw ? "Watu wazima" : "Adults"}<input required type="number" name="adults" min="1" max="20" value="2"></label></div>
           <button class="primary" type="button" id="availability-button">${sw ? "Angalia upatikanaji" : "Check availability"}<span aria-hidden="true">→</span></button>
-          <div id="offers" aria-live="polite"></div><div id="guest-fields" hidden><label>${sw ? "Jina lako" : "Your name"}<input name="guest_name" minlength="2" maxlength="200" required></label>
-          <label>${sw ? "Barua pepe" : "Email"}<input name="guest_email" type="email" required></label><label class="honey" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+          <div id="offers" aria-live="polite"></div><div id="guest-fields" hidden><label>${sw ? "Jina lako" : "Your name"}<input name="guest_name" minlength="2" maxlength="200" required ${site.is_reference ? 'value="Alex Example"' : ""}></label>
+          <label>${sw ? "Barua pepe" : "Email"}<input name="guest_email" type="email" required ${site.is_reference ? 'value="alex@guest.example" pattern=".*\\.example"' : ""}></label><label class="honey" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
           <button class="primary" type="submit">${sw ? "Tuma ombi" : "Send request"}<span aria-hidden="true">→</span></button></div>
           <p class="form-status" id="form-status" role="status"></p></form>
         ${site.booking_enabled ? "" : `<p class="closed">${sw ? "Maombi ya nafasi kwa mtandao bado hayajafunguliwa." : "Online booking requests are not open yet."}</p>`}</section>
@@ -115,18 +116,23 @@ const server = http.createServer(async (req, res) => {
       return send(res, 404, "Site not published", "text/plain; charset=utf-8", {
         "x-robots-tag": "noindex",
       });
+    if (site.is_reference) res.setHeader("x-robots-tag", "noindex, nofollow");
     if (req.method === "GET" && url.pathname === "/robots.txt")
       return send(
         res,
         200,
-        `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`,
+        site.is_reference
+          ? "User-agent: *\nDisallow: /\n"
+          : `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`,
         "text/plain; charset=utf-8",
       );
     if (req.method === "GET" && url.pathname === "/sitemap.xml")
       return send(
         res,
         200,
-        `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${safe(origin)}/en</loc></url><url><loc>${safe(origin)}/sw</loc></url></urlset>`,
+        site.is_reference
+          ? '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>'
+          : `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${safe(origin)}/en</loc></url><url><loc>${safe(origin)}/sw</loc></url></urlset>`,
         "application/xml; charset=utf-8",
       );
     if (url.pathname === "/") {

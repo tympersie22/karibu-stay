@@ -2,6 +2,7 @@ import http from "node:http";
 import { Pool } from "pg";
 import { verifyToken } from "@clerk/backend";
 import { createHotelOperations } from "./hotel-operations.js";
+import { createWorkspace } from "./workspace.js";
 
 if (
   !process.env.DATABASE_URL ||
@@ -125,7 +126,7 @@ async function actor(req) {
 }
 async function access(db, propertyId, subject, capability) {
   const result = await db.query(
-    `SELECT p.id, p.name, p.jurisdiction, p.time_zone, m.role
+    `SELECT p.id, p.name, p.jurisdiction, p.time_zone, p.is_reference, m.role
     FROM properties p JOIN staff_memberships m ON m.organization_id = p.organization_id
     WHERE p.id = $1 AND m.identity_subject = $2 AND m.revoked_at IS NULL`,
     [propertyId, subject],
@@ -183,6 +184,19 @@ const hotel = createHotelOperations({
   audit,
   lockedReservation,
 });
+const workspace = createWorkspace({
+  pool,
+  tx,
+  access,
+  send,
+  json,
+  id,
+  text,
+  amount,
+  assert,
+  ApiError,
+  audit,
+});
 async function handle(req, res) {
   const origin = req.headers.origin;
   if (origin) {
@@ -216,18 +230,28 @@ async function handle(req, res) {
   const subject = await actor(req);
   if (req.method === "GET" && url.pathname === "/v1/me") {
     const result = await pool.query(
-      `SELECT p.id, p.name, p.jurisdiction, p.default_locale, m.role
+      `SELECT p.id, p.name, p.jurisdiction, p.default_locale, p.is_reference, p.reference_seeded_at, m.role
       FROM staff_memberships m JOIN properties p ON p.organization_id = m.organization_id
       WHERE m.identity_subject = $1 AND m.revoked_at IS NULL ORDER BY p.name`,
       [subject],
     );
-    return send(res, 200, { properties: result.rows });
+    return send(res, 200, {
+      properties: result.rows.map((property) => ({
+        ...property,
+        reference_setup_allowed:
+          property.id === process.env.REFERENCE_PROPERTY_ID &&
+          property.role === "owner" &&
+          !property.reference_seeded_at,
+      })),
+    });
   }
   const parts = url.pathname.split("/").filter(Boolean);
   if (parts[0] !== "v1" || parts[1] !== "properties" || parts.length < 4)
     throw new ApiError(404, "not_found");
   const propertyId = id(parts[2]),
     resource = parts[3];
+  if ((await workspace(req, res, url, parts, propertyId, subject)) !== false)
+    return;
   const operation = await hotel.handleStaff(
     req,
     res,

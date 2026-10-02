@@ -18,7 +18,11 @@ import {
   type Room,
 } from "./api";
 import { OperationsWeb } from "./OperationsWeb";
+import { DashboardWeb, type OperationSection } from "./DashboardWeb";
+import { WorkOrderWeb } from "./WorkOrderWeb";
+import { WorkspaceIcon as Icon, type IconName } from "./WorkspaceIcon";
 import "./staff-web.css";
+import "./workspace.css";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 10_000 } },
@@ -79,6 +83,11 @@ export function LiveStaffRoot() {
 
 function StaffWeb() {
   const locale = useHotel((s) => s.locale);
+  const theme = useHotel((s) => s.theme);
+  const [search, setSearch] = useState("");
+  const [operationSection, setOperationSection] =
+    useState<OperationSection>("rates");
+  const [workOrderId, setWorkOrderId] = useState("");
   const { isLoaded, isSignedIn, userId, getToken } = useAuth();
   const { signOut } = useClerk();
   const qc = useQueryClient();
@@ -230,6 +239,8 @@ function StaffWeb() {
         ),
       });
       void qc.invalidateQueries({ queryKey: ["web-rooms", property?.id] });
+      void qc.invalidateQueries({ queryKey: ["workspace", property?.id] });
+      void qc.invalidateQueries({ queryKey: ["web-me"] });
       void qc.invalidateQueries({ queryKey: ["web-stays", property?.id] });
       void qc.invalidateQueries({ queryKey: ["web-folio", property?.id] });
       void qc.invalidateQueries({ queryKey: ["web-docs", property?.id] });
@@ -256,26 +267,6 @@ function StaffWeb() {
   const items = stays.data?.reservations ?? [];
   const roomItems = rooms.data?.rooms ?? [];
   const selected = items.find((item) => item.id === selectedId);
-  const day = today();
-  const arrivals = items.filter(
-    (item) => item.arrival.slice(0, 10) === day && item.status === "reserved",
-  );
-  const departures = items.filter(
-    (item) => item.departure.slice(0, 10) === day && item.status === "inhouse",
-  );
-  const inhouse = items.filter((item) => item.status === "inhouse");
-  const ready = roomItems.filter(
-    (item) =>
-      item.housekeeping_status === "ready" &&
-      !item.blocked_reason &&
-      !item.maintenance_open,
-  );
-  const needsAttention = roomItems.filter(
-    (item) =>
-      item.housekeeping_status !== "ready" ||
-      !!item.blocked_reason ||
-      !!item.maintenance_open,
-  );
   const status = (value: string) =>
     ({
       reserved: tr("Reserved", "Imehifadhiwa"),
@@ -291,6 +282,11 @@ function StaffWeb() {
     setOpenDocumentId("");
     setNewBooking(false);
     setPage("reservations");
+  };
+  const openOperation = (value: OperationSection) => {
+    setOperationSection(value);
+    setPage("operations");
+    setSearch("");
   };
   const section = (title: string, subtitle?: string) => (
     <div className="ks-heading">
@@ -414,7 +410,10 @@ function StaffWeb() {
     );
 
   return (
-    <div className="ks-app">
+    <div
+      className="ks-app ks-workspace"
+      data-theme={theme === "dark" ? "dark" : "light"}
+    >
       <aside className="ks-sidebar">
         <div className="ks-brand">
           <div className="ks-wordmark">
@@ -425,7 +424,9 @@ function StaffWeb() {
           </div>
         </div>
         <div className="ks-property">
-          <span className="ks-property-mark">K</span>
+          <span className="ks-property-mark">
+            <Icon name="leaf" size={21} />
+          </span>
           <div>
             <strong>{property.name}</strong>
             <small>
@@ -439,42 +440,121 @@ function StaffWeb() {
           aria-label={tr("Main navigation", "Urambazaji mkuu")}
           className="ks-nav"
         >
-          {(
-            ["today", "reservations", "rooms", "finance", "operations"] as const
-          )
-            .filter((value) => value !== "finance" || canFinance)
-            .map((value) => {
-              const labels = {
-                today: tr("Today", "Leo"),
-                reservations: tr("Reservations", "Nafasi"),
-                rooms: tr("Rooms", "Vyumba"),
-                finance: tr("Folio & payments", "Hesabu na malipo"),
-                operations: tr("Operations", "Uendeshaji"),
-              };
-              const marks = {
-                today: "◫",
-                reservations: "▦",
-                rooms: "▤",
-                finance: "◉",
-                operations: "◇",
-              };
-              return (
-                <button
-                  type="button"
-                  key={value}
-                  className={page === value ? "ks-nav-active" : ""}
-                  aria-current={page === value ? "page" : undefined}
-                  onClick={() => {
-                    setPage(value);
-                    setNewBooking(false);
-                    setSelectedId("");
-                  }}
-                >
-                  <span aria-hidden="true">{marks[value]}</span>
-                  {labels[value]}
-                </button>
-              );
-            })}
+          {[
+            {
+              group: tr("WORKSPACE", "SEHEMU YA KAZI"),
+              items: [
+                {
+                  label: tr("Dashboard", "Muhtasari"),
+                  icon: "dashboard",
+                  page: "today",
+                },
+                {
+                  label: tr("Reservations", "Nafasi"),
+                  icon: "calendar",
+                  page: "reservations",
+                },
+                { label: tr("Rooms", "Vyumba"), icon: "rooms", page: "rooms" },
+                {
+                  label: tr("Work orders", "Kazi za matengenezo"),
+                  icon: "tools",
+                  section: "maintenance",
+                },
+              ],
+            },
+            {
+              group: tr("MANAGEMENT", "USIMAMIZI"),
+              items: [
+                {
+                  label: tr("Rates & availability", "Bei na upatikanaji"),
+                  icon: "calendar",
+                  section: "rates",
+                },
+                ...(canFinance
+                  ? [
+                      {
+                        label: tr("Folio & payments", "Hesabu na malipo"),
+                        icon: "wallet",
+                        page: "finance",
+                      },
+                      {
+                        label: tr("Reports", "Ripoti"),
+                        icon: "chart",
+                        section: "reports",
+                      },
+                      {
+                        label: tr("Reconciliation", "Ulinganisho wa malipo"),
+                        icon: "check",
+                        section: "reconciliation",
+                      },
+                    ]
+                  : []),
+              ],
+            },
+            {
+              group: tr("GROWTH", "UKUAJI"),
+              items: [
+                ...(canDesk
+                  ? [
+                      {
+                        label: tr("Booking requests", "Maombi ya nafasi"),
+                        icon: "inbox",
+                        section: "inquiries",
+                      },
+                    ]
+                  : []),
+                ...(canManage
+                  ? [
+                      {
+                        label: tr("Hotel website", "Tovuti ya hoteli"),
+                        icon: "globe",
+                        section: "website",
+                      },
+                      {
+                        label: tr("OTA imports", "Uingizaji wa OTA"),
+                        icon: "people",
+                        section: "ota",
+                      },
+                    ]
+                  : []),
+              ],
+            },
+          ].map((group) => (
+            <div className="ks-nav-group" key={group.group}>
+              <span className="ks-nav-label">{group.group}</span>
+              {group.items.map((item) => {
+                const target = item as {
+                  label: string;
+                  icon: string;
+                  page?: string;
+                  section?: string;
+                };
+                const active = target.page
+                  ? page === target.page
+                  : page === "operations" &&
+                    operationSection === target.section;
+                return (
+                  <button
+                    key={target.label}
+                    type="button"
+                    className={active ? "ks-nav-active" : ""}
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => {
+                      if (target.section)
+                        openOperation(target.section as OperationSection);
+                      else setPage(target.page as Page);
+                      setNewBooking(false);
+                      setSelectedId("");
+                      setSearch("");
+                    }}
+                  >
+                    <Icon name={target.icon as IconName} size={17} />
+                    {target.label}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
         <div className="ks-sidebar-bottom">
           <div className="ks-service-note">
@@ -491,11 +571,83 @@ function StaffWeb() {
           <div className="ks-mobile-brand">
             karibu<span>.</span>
           </div>
+          <div className="ks-global-search">
+            <Icon name="search" size={17} />
+            <input
+              aria-label={tr(
+                "Search rooms or guests",
+                "Tafuta vyumba au wageni",
+              )}
+              placeholder={tr(
+                "Search rooms or guests…",
+                "Tafuta vyumba au wageni…",
+              )}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            {search.trim() && (
+              <div className="ks-search-results">
+                <small>{tr("Quick results", "Matokeo ya haraka")}</small>
+                {roomItems
+                  .filter((r) =>
+                    (r.number + " " + r.room_type)
+                      .toLowerCase()
+                      .includes(search.toLowerCase()),
+                  )
+                  .slice(0, 4)
+                  .map((r) => (
+                    <button
+                      key={r.id}
+                      onClick={() => {
+                        setPage("rooms");
+                        setSearch("");
+                      }}
+                    >
+                      <Icon name="rooms" size={16} />
+                      <span>
+                        {tr("Room", "Chumba")} {r.number}
+                        <small>{r.room_type}</small>
+                      </span>
+                      <Icon name="chevron" size={14} />
+                    </button>
+                  ))}
+                {items
+                  .filter((r) =>
+                    r.guest_name.toLowerCase().includes(search.toLowerCase()),
+                  )
+                  .slice(0, 4)
+                  .map((r) => (
+                    <button
+                      key={r.id}
+                      onClick={() => {
+                        showStay(r.id);
+                        setSearch("");
+                      }}
+                    >
+                      <Icon name="people" size={16} />
+                      <span>
+                        {r.guest_name}
+                        <small>
+                          {date(r.arrival)} · {r.room_number}
+                        </small>
+                      </span>
+                      <Icon name="chevron" size={14} />
+                    </button>
+                  ))}
+                <button
+                  className="ks-search-dismiss"
+                  onClick={() => setSearch("")}
+                >
+                  {tr("Close search", "Funga utafutaji")}
+                </button>
+              </div>
+            )}
+          </div>
           <div className="ks-breadcrumb">
             {property.name} <span>/</span>{" "}
             {
               {
-                today: tr("Today", "Leo"),
+                today: tr("Dashboard", "Muhtasari"),
                 reservations: tr("Reservations", "Nafasi"),
                 rooms: tr("Rooms", "Vyumba"),
                 finance: tr("Folio & payments", "Hesabu na malipo"),
@@ -534,6 +686,22 @@ function StaffWeb() {
                 </button>
               ))}
             </div>
+            <button
+              className="ks-icon-button ks-theme-button"
+              type="button"
+              aria-label={
+                theme === "dark"
+                  ? tr("Use light appearance", "Tumia mwonekano mweupe")
+                  : tr("Use dark appearance", "Tumia mwonekano mweusi")
+              }
+              onClick={() =>
+                useHotel
+                  .getState()
+                  .setTheme(theme === "dark" ? "light" : "dark")
+              }
+            >
+              <Icon name={theme === "dark" ? "sun" : "moon"} size={18} />
+            </button>
             <span className="ks-role">
               {property.role.replaceAll("_", " ")}
             </span>
@@ -547,6 +715,37 @@ function StaffWeb() {
           </div>
         </header>
         <main className="ks-content">
+          {(property.is_reference || property.reference_setup_allowed) && (
+            <div className="ks-reference-banner">
+              <Icon name="leaf" size={16} />
+              <span>
+                <strong>
+                  {tr(
+                    "The Quiet Stay · Reference hotel",
+                    "The Quiet Stay · Hoteli ya mfano",
+                  )}
+                </strong>
+                {tr(
+                  "Fictional guests, payments and room inventory for exploring every workflow.",
+                  "Wageni, malipo na vyumba vya kubuni kwa kujaribu hatua zote.",
+                )}
+              </span>
+              {property.reference_setup_allowed && (
+                <button
+                  className="ks-button"
+                  disabled={mutation.isPending}
+                  onClick={() =>
+                    run({ path: `${base}/reference/setup`, method: "POST" })
+                  }
+                >
+                  {mutation.isPending
+                    ? tr("Preparing hotel…", "Inaandaa hoteli…")
+                    : tr("Set up reference hotel", "Andaa hoteli ya mfano")}
+                </button>
+              )}
+            </div>
+          )}
+
           {feedback && (
             <div
               role={feedback.error ? "alert" : "status"}
@@ -563,160 +762,21 @@ function StaffWeb() {
             </div>
           )}
           {page === "today" && (
-            <>
-              <div className="ks-page-head">
-                <div>
-                  <span className="ks-eyebrow">
-                    {new Intl.DateTimeFormat(
-                      locale === "sw" ? "sw-TZ" : "en-TZ",
-                      {
-                        weekday: "long",
-                        day: "numeric",
-                        month: "long",
-                        timeZone: "Africa/Dar_es_Salaam",
-                      },
-                    ).format(new Date())}
-                  </span>
-                  <h1>{tr("A clear view of today.", "Muhtasari wa leo.")}</h1>
-                  <p>
-                    {tr(
-                      "The work that needs your attention at",
-                      "Kazi zinazohitaji umakini wako katika",
-                    )}{" "}
-                    {property.name}.
-                  </p>
-                </div>
-                {canDesk && (
-                  <button
-                    className="ks-button"
-                    type="button"
-                    onClick={() => {
-                      setPage("reservations");
-                      setNewBooking(true);
-                    }}
-                  >
-                    {tr("New reservation", "Nafasi mpya")}{" "}
-                    <span aria-hidden="true">↗</span>
-                  </button>
-                )}
-              </div>
-              <div className="ks-metrics">
-                <Metric
-                  label={tr("Arrivals", "Wanaowasili")}
-                  value={arrivals.length}
-                  note={tr("Expected today", "Wanatarajiwa leo")}
-                />
-                <Metric
-                  label={tr("In house", "Waliopo hoteli")}
-                  value={inhouse.length}
-                  note={tr("Current stays", "Wanaokaa sasa")}
-                />
-                <Metric
-                  label={tr("Departures", "Wanaoondoka")}
-                  value={departures.length}
-                  note={tr("Due today", "Wanaotarajiwa leo")}
-                />
-                <Metric
-                  label={tr("Rooms ready", "Vyumba tayari")}
-                  value={`${ready.length}/${roomItems.length}`}
-                  note={tr("Available for arrival", "Tayari kwa wageni")}
-                />
-              </div>
-              <div className="ks-two-col">
-                <section className="ks-panel">
-                  {section(
-                    tr("Today's arrivals", "Wanaowasili leo"),
-                    tr(
-                      "Prepare the room before check-in",
-                      "Andaa chumba kabla ya kumpokea mgeni",
-                    ),
-                  )}
-                  {!canViewGuests ? (
-                    <Empty>
-                      {tr(
-                        "Your role manages room readiness. Guest details are restricted.",
-                        "Jukumu lako linasimamia hali ya vyumba. Taarifa za wageni zimezuiwa.",
-                      )}
-                    </Empty>
-                  ) : stays.isPending ? (
-                    <Loading />
-                  ) : stays.error ? (
-                    <ErrorText message={String(stays.error)} />
-                  ) : arrivals.length ? (
-                    arrivals.map((item) => (
-                      <StayRow
-                        key={item.id}
-                        item={item}
-                        date={date}
-                        status={status}
-                        onClick={() => showStay(item.id)}
-                      />
-                    ))
-                  ) : (
-                    <Empty>
-                      {tr(
-                        "No arrivals scheduled today.",
-                        "Hakuna wageni wanaotarajiwa leo.",
-                      )}
-                    </Empty>
-                  )}
-                </section>
-                <section className="ks-panel">
-                  {section(
-                    tr("Room attention", "Vyumba vinavyohitaji kazi"),
-                    tr(
-                      "Keep the next arrival moving",
-                      "Weka vyumba tayari kwa wageni",
-                    ),
-                  )}
-                  {rooms.isPending ? (
-                    <Loading />
-                  ) : rooms.error ? (
-                    <ErrorText message={String(rooms.error)} />
-                  ) : needsAttention.length ? (
-                    needsAttention.slice(0, 6).map((room) => (
-                      <button
-                        type="button"
-                        className="ks-list-row"
-                        key={room.id}
-                        onClick={() => setPage("rooms")}
-                      >
-                        <span className="ks-room-number">{room.number}</span>
-                        <span className="ks-list-main">
-                          <strong>{room.room_type}</strong>
-                          <small>
-                            {room.blocked_reason ||
-                              (room.maintenance_open
-                                ? tr(
-                                    "Open maintenance ticket",
-                                    "Tiketi ya matengenezo iko wazi",
-                                  )
-                                : null) ||
-                              status(room.housekeeping_status)}
-                          </small>
-                        </span>
-                        <Status
-                          value={
-                            room.blocked_reason || room.maintenance_open
-                              ? "blocked"
-                              : room.housekeeping_status
-                          }
-                          label={
-                            room.blocked_reason || room.maintenance_open
-                              ? tr("Blocked", "Kimezuiwa")
-                              : status(room.housekeeping_status)
-                          }
-                        />
-                      </button>
-                    ))
-                  ) : (
-                    <Empty>
-                      {tr("All rooms are ready.", "Vyumba vyote viko tayari.")}
-                    </Empty>
-                  )}
-                </section>
-              </div>
-            </>
+            <DashboardWeb
+              base={base}
+              property={property}
+              rooms={roomItems}
+              stays={items}
+              locale={locale}
+              onPage={setPage}
+              onOperation={openOperation}
+              onStay={showStay}
+              onWorkOrder={setWorkOrderId}
+              onNewReservation={() => {
+                setPage("reservations");
+                setNewBooking(true);
+              }}
+            />
           )}
 
           {page === "reservations" && (
@@ -1787,7 +1847,10 @@ function StaffWeb() {
           )}
           {page === "operations" && (
             <OperationsWeb
-              key={property.id}
+              key={property.id + operationSection}
+              initialSection={operationSection}
+              onSectionChange={setOperationSection}
+              onWorkOrder={setWorkOrderId}
               base={base}
               property={property}
               rooms={roomItems}
@@ -1808,6 +1871,15 @@ function StaffWeb() {
           </span>
         </footer>
       </div>
+      {workOrderId && (
+        <WorkOrderWeb
+          base={base}
+          ticketId={workOrderId}
+          property={property}
+          locale={locale}
+          onClose={() => setWorkOrderId("")}
+        />
+      )}
       <nav
         className="ks-mobile-nav"
         aria-label={tr("Main navigation", "Urambazaji mkuu")}
@@ -1827,7 +1899,7 @@ function StaffWeb() {
             >
               {
                 {
-                  today: tr("Today", "Leo"),
+                  today: tr("Dashboard", "Muhtasari"),
                   reservations: tr("Stays", "Nafasi"),
                   rooms: tr("Rooms", "Vyumba"),
                   finance: tr("Folio", "Hesabu"),
@@ -1841,23 +1913,6 @@ function StaffWeb() {
   );
 }
 
-function Metric({
-  label,
-  value,
-  note,
-}: {
-  label: string;
-  value: string | number;
-  note: string;
-}) {
-  return (
-    <div className="ks-metric">
-      <span>{label}</span>
-      <strong>{value}</strong>
-      <small>{note}</small>
-    </div>
-  );
-}
 function Status({ value, label }: { value: string; label: string }) {
   return <span className={`ks-status ks-status-${value}`}>{label}</span>;
 }
