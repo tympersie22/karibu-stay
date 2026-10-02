@@ -413,7 +413,7 @@ function StaffWeb() {
 
   return (
     <div
-      className="ks-app ks-workspace"
+      className="ks-app ks-hotel-shell"
       data-theme={theme === "dark" ? "dark" : "light"}
     >
       <aside className="ks-sidebar">

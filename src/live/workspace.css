@@ -1,5 +1,5 @@
 /* The reference video's compact operations grid, with Stoic's quiet hierarchy. */
-.ks-workspace {
+.ks-hotel-shell {
   --ks-bg: #f7f6f2;
   --ks-card: #fff;
   --ks-ink: #242b27;
@@ -21,7 +21,7 @@
   font-size: 13px;
   letter-spacing: -0.015em;
 }
-.ks-workspace[data-theme="dark"] {
+.ks-hotel-shell[data-theme="dark"] {
   --ks-bg: #191d1a;
   --ks-card: #222824;
   --ks-ink: #edf0e8;
@@ -36,17 +36,17 @@
   --ks-danger: #d59984;
   color-scheme: dark;
 }
-.ks-workspace button,
-.ks-workspace a {
+.ks-hotel-shell button,
+.ks-hotel-shell a {
   -webkit-tap-highlight-color: transparent;
 }
-.ks-workspace button {
+.ks-hotel-shell button {
   transition:
     background-color 120ms ease-out,
     color 120ms ease-out,
     box-shadow 120ms ease-out;
 }
-.ks-workspace .ks-button {
+.ks-hotel-shell .ks-button {
   border-radius: 8px;
   background: var(--ks-accent);
   color: var(--ks-accent-ink);
@@ -62,10 +62,10 @@
     transform 120ms cubic-bezier(0.23, 1, 0.32, 1),
     background-color 120ms ease-out;
 }
-.ks-workspace .ks-button:active:not(:disabled) {
+.ks-hotel-shell .ks-button:active:not(:disabled) {
   transform: scale(0.98);
 }
-.ks-workspace .ks-sidebar {
+.ks-hotel-shell .ks-sidebar {
   width: 214px;
   padding: 24px 14px 18px;
   gap: 22px;
@@ -74,19 +74,19 @@
   overflow-y: auto;
   scrollbar-width: thin;
 }
-.ks-workspace .ks-brand {
+.ks-hotel-shell .ks-brand {
   padding: 0 10px;
 }
-.ks-workspace .ks-wordmark {
+.ks-hotel-shell .ks-wordmark {
   font-size: 29px;
   letter-spacing: -1.5px;
 }
-.ks-workspace .ks-brand-label {
+.ks-hotel-shell .ks-brand-label {
   font-size: 9px;
   margin-top: 8px;
   letter-spacing: 1.4px;
 }
-.ks-workspace .ks-property {
+.ks-hotel-shell .ks-property {
   padding: 12px 9px;
   gap: 9px;
   border: 1px solid var(--ks-line);
@@ -94,7 +94,7 @@
   box-shadow: 0 2px 3px #15251a03;
   border-radius: 9px;
 }
-.ks-workspace .ks-property-mark {
+.ks-hotel-shell .ks-property-mark {
   width: 34px;
   height: 34px;
   background: var(--ks-soft);
@@ -103,15 +103,15 @@
   display: grid;
   place-items: center;
 }
-.ks-workspace .ks-property strong {
+.ks-hotel-shell .ks-property strong {
   font-size: 12px;
   font-weight: 650;
 }
-.ks-workspace .ks-property small {
+.ks-hotel-shell .ks-property small {
   font-size: 10px;
   margin-top: 4px;
 }
-.ks-workspace .ks-nav {
+.ks-hotel-shell .ks-nav {
   display: flex;
   flex-direction: column;
   gap: 19px;
@@ -127,7 +127,7 @@
   color: var(--ks-muted);
   padding: 0 10px 7px;
 }
-.ks-workspace .ks-nav button {
+.ks-hotel-shell .ks-nav button {
   min-height: 36px;
   padding: 9px 10px;
   gap: 10px;
@@ -138,36 +138,36 @@
   white-space: normal;
   text-align: left;
 }
-.ks-workspace .ks-nav button svg {
+.ks-hotel-shell .ks-nav button svg {
   flex: none;
   opacity: 0.9;
 }
-.ks-workspace .ks-nav button:hover {
+.ks-hotel-shell .ks-nav button:hover {
   background: var(--ks-soft);
   color: var(--ks-ink);
 }
-.ks-workspace .ks-nav .ks-nav-active {
+.ks-hotel-shell .ks-nav .ks-nav-active {
   background: color-mix(in srgb, var(--ks-accent) 10%, var(--ks-card));
   color: var(--ks-accent);
   font-weight: 650;
 }
-.ks-workspace .ks-sidebar-bottom {
+.ks-hotel-shell .ks-sidebar-bottom {
   margin-top: auto;
   border-top: 1px solid var(--ks-line);
   padding: 16px 10px 0;
 }
-.ks-workspace .ks-service-note {
+.ks-hotel-shell .ks-service-note {
   font-size: 10px;
 }
-.ks-workspace .ks-sidebar-bottom > button {
+.ks-hotel-shell .ks-sidebar-bottom > button {
   font-size: 11px;
   color: var(--ks-muted);
 }
-.ks-workspace .ks-main {
+.ks-hotel-shell .ks-main {
   min-width: 0;
   width: calc(100% - 214px);
 }
-.ks-workspace .ks-topbar {
+.ks-hotel-shell .ks-topbar {
   height: 72px;
   padding: 0 28px;
   gap: 18px;
@@ -246,41 +246,41 @@
   border-top: 1px solid var(--ks-line);
   border-radius: 0;
 }
-.ks-workspace .ks-breadcrumb {
+.ks-hotel-shell .ks-breadcrumb {
   font-size: 11px;
   color: var(--ks-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.ks-workspace .ks-top-actions {
+.ks-hotel-shell .ks-top-actions {
   margin-left: auto;
   gap: 13px;
 }
-.ks-workspace .ks-language {
+.ks-hotel-shell .ks-language {
   padding: 3px;
   background: var(--ks-soft);
   border-radius: 7px;
 }
-.ks-workspace .ks-language button {
+.ks-hotel-shell .ks-language button {
   min-height: 26px;
   min-width: 30px;
   font-size: 10px;
   border-radius: 5px;
   color: var(--ks-muted);
 }
-.ks-workspace .ks-language button[aria-pressed="true"] {
+.ks-hotel-shell .ks-language button[aria-pressed="true"] {
   background: var(--ks-card);
   color: var(--ks-ink);
   box-shadow: 0 1px 4px #101e1410;
 }
-.ks-workspace .ks-role {
+.ks-hotel-shell .ks-role {
   font-size: 10px;
   border: 1px solid var(--ks-line);
   border-radius: 6px;
   padding: 6px 9px;
 }
-.ks-workspace .ks-top-signout {
+.ks-hotel-shell .ks-top-signout {
   display: none;
 }
 .ks-icon-button {
@@ -304,7 +304,7 @@
   width: 31px;
   height: 31px;
 }
-.ks-workspace .ks-content {
+.ks-hotel-shell .ks-content {
   padding: 22px 28px 30px;
   max-width: 1530px;
   margin: 0 auto;
@@ -346,13 +346,13 @@
   gap: 24px;
   margin-bottom: 24px;
 }
-.ks-workspace .ks-eyebrow {
+.ks-hotel-shell .ks-eyebrow {
   font-size: 9px;
   letter-spacing: 1.4px;
   font-weight: 500;
   color: var(--ks-muted);
 }
-.ks-workspace h1 {
+.ks-hotel-shell h1 {
   font-family: inherit;
   font-size: 28px;
   font-weight: 550;
@@ -418,14 +418,14 @@
   margin-top: 8px;
   color: var(--ks-muted);
 }
-.ks-workspace .ks-panel {
+.ks-hotel-shell .ks-panel {
   background: var(--ks-card);
   border: 1px solid var(--ks-line);
   border-radius: 12px;
   padding: 17px;
   box-shadow: 0 2px 3px #18221b02;
 }
-.ks-workspace .ks-panel h2 {
+.ks-hotel-shell .ks-panel h2 {
   font-family: inherit;
   font-size: 16px;
   font-weight: 600;
@@ -929,53 +929,53 @@
   font-size: 12px;
   line-height: 1.6;
 }
-.ks-workspace .ks-page-head {
+.ks-hotel-shell .ks-page-head {
   margin-bottom: 23px;
 }
-.ks-workspace .ks-page-head h1 {
+.ks-hotel-shell .ks-page-head h1 {
   margin: 7px 0 8px;
 }
-.ks-workspace .ks-page-head p {
+.ks-hotel-shell .ks-page-head p {
   font-size: 12px;
   line-height: 1.5;
 }
-.ks-workspace .ks-heading h2 {
+.ks-hotel-shell .ks-heading h2 {
   font-size: 15px;
 }
-.ks-workspace .ks-heading p {
+.ks-hotel-shell .ks-heading p {
   font-size: 11px;
 }
-.ks-workspace .ks-list-row {
+.ks-hotel-shell .ks-list-row {
   padding: 14px 0;
   color: var(--ks-ink);
   background: transparent;
 }
-.ks-workspace .ks-list-main strong {
+.ks-hotel-shell .ks-list-main strong {
   font-size: 13px;
 }
-.ks-workspace .ks-list-main small {
+.ks-hotel-shell .ks-list-main small {
   font-size: 11px;
 }
-.ks-workspace .ks-form input,
-.ks-workspace .ks-form select,
-.ks-workspace .ks-form textarea {
+.ks-hotel-shell .ks-form input,
+.ks-hotel-shell .ks-form select,
+.ks-hotel-shell .ks-form textarea {
   background: var(--ks-card);
   border: 1px solid var(--ks-line);
   color: var(--ks-ink);
   border-radius: 8px;
 }
-.ks-workspace .ks-form label {
+.ks-hotel-shell .ks-form label {
   font-size: 11px;
   color: var(--ks-muted);
   font-weight: 500;
 }
-.ks-workspace .ks-room-number {
+.ks-hotel-shell .ks-room-number {
   background: var(--ks-soft);
   color: var(--ks-ink);
   border-radius: 6px;
   font-size: 12px;
 }
-.ks-workspace .ks-quiet-action {
+.ks-hotel-shell .ks-quiet-action {
   background: var(--ks-card);
   color: var(--ks-ink);
   border: 1px solid var(--ks-line);
@@ -987,19 +987,19 @@
   align-items: center;
   justify-content: center;
 }
-.ks-workspace .ks-quiet-action:hover {
+.ks-hotel-shell .ks-quiet-action:hover {
   background: var(--ks-soft);
 }
-.ks-workspace .ks-status-actions button {
+.ks-hotel-shell .ks-status-actions button {
   background: var(--ks-card);
 }
-.ks-workspace .ks-ops-tabs {
+.ks-hotel-shell .ks-ops-tabs {
   gap: 7px;
   padding-bottom: 16px;
   margin-bottom: 20px;
   border-bottom: 1px solid var(--ks-line);
 }
-.ks-workspace .ks-ops-tabs button {
+.ks-hotel-shell .ks-ops-tabs button {
   min-height: 32px;
   border: 1px solid var(--ks-line);
   border-radius: 6px;
@@ -1008,25 +1008,25 @@
   padding: 7px 10px;
   font-size: 10px;
 }
-.ks-workspace .ks-ops-tabs button[aria-selected="true"] {
+.ks-hotel-shell .ks-ops-tabs button[aria-selected="true"] {
   background: var(--ks-accent);
   border-color: var(--ks-accent);
   color: var(--ks-accent-ink);
 }
-.ks-workspace .ks-ops-item {
+.ks-hotel-shell .ks-ops-item {
   background: var(--ks-card);
   color: var(--ks-ink);
   border-color: var(--ks-line);
 }
-.ks-workspace .ks-ops-item strong {
+.ks-hotel-shell .ks-ops-item strong {
   font-size: 12px;
 }
-.ks-workspace .ks-ops-item small,
-.ks-workspace .ks-ops-item p {
+.ks-hotel-shell .ks-ops-item small,
+.ks-hotel-shell .ks-ops-item p {
   font-size: 11px;
   color: var(--ks-muted);
 }
-.ks-workspace .ks-feedback {
+.ks-hotel-shell .ks-feedback {
   border-radius: 8px;
   font-size: 12px;
   background: color-mix(in srgb, var(--ks-accent) 9%, var(--ks-card));
@@ -1034,34 +1034,34 @@
   border-color: var(--ks-line);
   animation: ks-fade-in 140ms ease-out;
 }
-.ks-workspace .ks-feedback-error {
+.ks-hotel-shell .ks-feedback-error {
   background: color-mix(in srgb, var(--ks-danger) 10%, var(--ks-card));
   color: var(--ks-danger);
 }
-.ks-workspace .ks-blocked {
+.ks-hotel-shell .ks-blocked {
   background: color-mix(in srgb, var(--ks-danger) 10%, var(--ks-card));
   color: var(--ks-danger);
 }
-.ks-workspace .ks-footer {
+.ks-hotel-shell .ks-footer {
   padding: 20px 28px;
   font-size: 9px;
   border-top: 1px solid var(--ks-line);
 }
-.ks-workspace .ks-modal {
+.ks-hotel-shell .ks-modal {
   background: var(--ks-card);
   color: var(--ks-ink);
   border: 1px solid var(--ks-line);
   border-radius: 14px;
 }
-.ks-workspace .ks-modal-backdrop {
+.ks-hotel-shell .ks-modal-backdrop {
   background: #13221965;
   backdrop-filter: blur(3px);
 }
-.ks-workspace .ks-detail-grid > div,
-.ks-workspace .ks-folio-row {
+.ks-hotel-shell .ks-detail-grid > div,
+.ks-hotel-shell .ks-folio-row {
   border-color: var(--ks-line);
 }
-.ks-workspace .ks-preview-link {
+.ks-hotel-shell .ks-preview-link {
   text-decoration: none;
   margin: 12px 0;
 }
@@ -1563,13 +1563,13 @@
   }
 }
 @media (min-width: 1600px) {
-  .ks-workspace .ks-sidebar {
+  .ks-hotel-shell .ks-sidebar {
     width: 232px;
   }
-  .ks-workspace .ks-main {
+  .ks-hotel-shell .ks-main {
     width: calc(100% - 232px);
   }
-  .ks-workspace .ks-content {
+  .ks-hotel-shell .ks-content {
     padding-top: 28px;
   }
   .ks-stat > strong {
@@ -1590,26 +1590,26 @@
   .ks-team-row strong {
     font-size: 12px;
   }
-  .ks-workspace .ks-nav button {
+  .ks-hotel-shell .ks-nav button {
     font-size: 12px;
   }
 }
 @media (max-width: 1180px) {
-  .ks-workspace .ks-sidebar {
+  .ks-hotel-shell .ks-sidebar {
     width: 188px;
     padding-left: 10px;
     padding-right: 10px;
   }
-  .ks-workspace .ks-main {
+  .ks-hotel-shell .ks-main {
     width: calc(100% - 188px);
   }
-  .ks-workspace .ks-content {
+  .ks-hotel-shell .ks-content {
     padding: 20px;
   }
-  .ks-workspace .ks-topbar {
+  .ks-hotel-shell .ks-topbar {
     padding: 0 20px;
   }
-  .ks-workspace .ks-breadcrumb {
+  .ks-hotel-shell .ks-breadcrumb {
     display: none;
   }
   .ks-global-search {
@@ -1704,18 +1704,18 @@
   }
 }
 @media (max-width: 700px) {
-  .ks-workspace .ks-sidebar {
+  .ks-hotel-shell .ks-sidebar {
     display: none;
   }
-  .ks-workspace .ks-main {
+  .ks-hotel-shell .ks-main {
     width: 100%;
   }
-  .ks-workspace .ks-topbar {
+  .ks-hotel-shell .ks-topbar {
     height: 61px;
     padding: 0 16px;
     gap: 12px;
   }
-  .ks-workspace .ks-mobile-brand {
+  .ks-hotel-shell .ks-mobile-brand {
     display: block;
     font-size: 24px;
   }
@@ -1728,19 +1728,19 @@
   .ks-global-search input {
     font-size: 10px;
   }
-  .ks-workspace .ks-role {
+  .ks-hotel-shell .ks-role {
     display: none;
   }
-  .ks-workspace .ks-top-actions {
+  .ks-hotel-shell .ks-top-actions {
     gap: 6px;
   }
-  .ks-workspace .ks-language button {
+  .ks-hotel-shell .ks-language button {
     min-width: 26px;
   }
   .ks-theme-button {
     width: 29px;
   }
-  .ks-workspace .ks-content {
+  .ks-hotel-shell .ks-content {
     padding: 17px 15px 85px;
   }
   .ks-reference-banner {
@@ -1802,7 +1802,7 @@
     gap: 12px;
     margin-bottom: 12px;
   }
-  .ks-workspace .ks-panel {
+  .ks-hotel-shell .ks-panel {
     padding: 15px;
   }
   .ks-card-heading {
@@ -1856,7 +1856,7 @@
   .ks-text-action {
     font-size: 10px;
   }
-  .ks-workspace .ks-mobile-nav {
+  .ks-hotel-shell .ks-mobile-nav {
     display: flex;
     background: var(--ks-card);
     border-color: var(--ks-line);
@@ -1864,35 +1864,35 @@
     padding-bottom: max(10px, env(safe-area-inset-bottom));
     z-index: 70;
   }
-  .ks-workspace .ks-mobile-nav button {
+  .ks-hotel-shell .ks-mobile-nav button {
     color: var(--ks-muted);
     font-size: 10px;
   }
-  .ks-workspace .ks-mobile-nav button[aria-current="page"] {
+  .ks-hotel-shell .ks-mobile-nav button[aria-current="page"] {
     color: var(--ks-accent);
     background: var(--ks-soft);
   }
-  .ks-workspace .ks-footer {
+  .ks-hotel-shell .ks-footer {
     display: none;
   }
-  .ks-workspace .ks-ops-grid,
-  .ks-workspace .ks-two-col,
-  .ks-workspace .ks-room-grid {
+  .ks-hotel-shell .ks-ops-grid,
+  .ks-hotel-shell .ks-two-col,
+  .ks-hotel-shell .ks-room-grid {
     grid-template-columns: 1fr;
   }
-  .ks-workspace .ks-page-head h1 {
+  .ks-hotel-shell .ks-page-head h1 {
     font-size: 25px;
   }
-  .ks-workspace .ks-page-head p {
+  .ks-hotel-shell .ks-page-head p {
     font-size: 11px;
   }
-  .ks-workspace .ks-ops-tabs {
+  .ks-hotel-shell .ks-ops-tabs {
     flex-wrap: nowrap;
     overflow: auto;
     margin-right: -15px;
     padding-right: 15px;
   }
-  .ks-workspace .ks-ops-tabs button {
+  .ks-hotel-shell .ks-ops-tabs button {
     white-space: nowrap;
     flex: none;
   }
@@ -1947,12 +1947,12 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ks-workspace * {
+  .ks-hotel-shell * {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
   }
-  .ks-workspace .ks-button:active:not(:disabled) {
+  .ks-hotel-shell .ks-button:active:not(:disabled) {
     transform: none;
   }
 }
