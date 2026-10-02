@@ -1,6 +1,19 @@
 # Karibu Stay infrastructure
 
-**State on 1 October 2026:** The production Railway web service at [karibu-stay-production-5151.up.railway.app](https://karibu-stay-production-5151.up.railway.app/) still serves only the bilingual setup gate. Development and staging each have PostgreSQL, a deployed authenticated PMS API and a private property-files bucket. Clerk has a development instance with invite-only access but no active application users. No real hotel has been enrolled, and no real guest data is authorized.
+## Production state — 2 October 2026
+
+- Staff web: [karibu-stay-production-5151.up.railway.app](https://karibu-stay-production-5151.up.railway.app/) serves the hosted Clerk sign-in and the bilingual hotel workspace from `main`.
+- API: [production-api-production-5410.up.railway.app](https://production-api-production-5410.up.railway.app/ready) runs the production migrations before deploy and exposes `/ready` as its deployment health check.
+- Public web: [production-public-web-production.up.railway.app](https://production-public-web-production.up.railway.app/en) publishes the bilingual, no-index reference site for The Quiet Stay.
+- Data: production has an isolated PostgreSQL 18 service. The Quiet Stay is explicitly fictional and contains synthetic rooms, reservations, folios, refunds, maintenance, reconciliation, OTA and reporting records.
+- Backups: `production-backup` runs at 00:00 UTC every day and uploads a custom-format logical dump to the private `production-backups` bucket. The first corrected dump was uploaded and listed successfully on 2 October 2026. The job verifies the archive catalog before upload.
+- Source: production deploys reviewed `main`; GitHub validation passed for the production commits.
+
+The staff and API currently use the Clerk development instance so the synthetic owner can complete hosted verification. Clerk rejected `railway.app` as a production application domain. A domain controlled by the operator is required before cloning/configuring the Clerk production instance. The Railway workspace remains on Hobby because the attempted $20 Pro upgrade was declined by the saved payment card. Native volume snapshots/PITR therefore remain unavailable; the independent encrypted logical backup is active.
+
+No real hotel has been enrolled and no real guest or payment data is authorized. The Quiet Stay must remain visibly fictional until an authorized operator approves data hosting, retention, privacy, payment and fiscal arrangements.
+
+## Historical baseline — 1 October 2026
 
 ## Provider decision
 
@@ -67,5 +80,15 @@ The current API and web UI are an authenticated **pilot foundation**, not a comp
 3. Provision an isolated production Clerk instance, Railway API/PostgreSQL/bucket, backups and alerts. Exercise a clean restore and a reviewed deployment/rollback path. The production web service currently has no production API or database.
 4. Obtain an authorized Serena Hotels decision-maker and written Mainland/Zanzibar data-hosting and fiscal review for the actual operator. Current Railway US West API/database and Amsterdam bucket are provisional for test data only.
 5. Complete desktop/mobile-browser accessibility and full iOS/Android flows. The new web UI has passed a static export, typecheck, lint and signed-out visual review; signed-in operational UI has not yet been verified in a browser.
+
+## Production rollback runbook
+
+1. Identify the last successful deployment for the affected production service in Railway and record the failing deployment ID and commit SHA.
+2. Redeploy the previous successful image from Railway's deployment history. Do not reverse database migrations in place; the migrations are additive and hash-checked.
+3. Verify the API `/ready` response, the public `/health` response, staff sign-in, and one read-only property workspace request before reopening traffic.
+4. If data was changed incorrectly, stop writes, preserve the current database, and restore the newest verified logical dump into a separate PostgreSQL service. Compare migration hashes and reference-property counts before changing any service connection.
+5. Repoint only the affected service, verify it, and keep the former database and deployment available until the incident review is complete.
+
+The production public site and API were verified after independent deployment, and Railway retains successful deployment history for the current and previous commits. The backup job validates the custom archive catalog with `pg_restore --list` before upload. A destructive database restore has not been performed against the production database.
 
 Railway showed `$0.0624` current metered usage for the Karibu Stay project in the billing period ending 18 October 2026 when checked on 1 October. This is **not** a projected production monthly cost or proof that the US$50/month ceiling will hold after adding production resources, backups and traffic. The CLI usage hard cap is workspace-wide and would also affect other projects in the same workspace; use project-level monitoring before deciding whether the production footprint fits the limit.

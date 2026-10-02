@@ -11,5 +11,6 @@ stamp="$(date -u +%Y%m%d-%H%M%S)"
 file="/tmp/karibu-${APP_ENV:-unknown}-${stamp}.dump"
 trap 'rm -f "$file"' EXIT
 pg_dump "$DATABASE_URL" --format=custom --no-owner --no-acl --file="$file"
+pg_restore --list "$file" >/dev/null
 aws s3 cp "$file" "s3://$BACKUP_BUCKET/$(basename "$file")" --endpoint-url "$BACKUP_ENDPOINT"
 echo "Uploaded encrypted-backend backup $(basename "$file")"
