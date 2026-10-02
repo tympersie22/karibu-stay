@@ -25,7 +25,9 @@ import "./staff-web.css";
 import "./workspace.css";
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, staleTime: 10_000 } },
+  defaultOptions: {
+    queries: { retry: 1, staleTime: 10_000, refetchInterval: 30_000 },
+  },
 });
 const swahiliSignIn = {
   locale: "sw-TZ",

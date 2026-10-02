@@ -197,6 +197,41 @@ export async function seedReferenceHotel(db, propertyId, subject) {
   await stay("202", 1, 4, "reserved", 9, 0);
   await stay("206", 2, 5, "reserved", 10, 0.5);
   await stay("208", 3, 6, "reserved", 11, 0);
+  // Stored sample commercial documents exercise the same immutable document viewer.
+  for (const item of reservations.slice(-12, -10)) {
+    const r = (
+      await db.query(
+        "SELECT id,guest_name,arrival,departure,status FROM reservations WHERE id=$1",
+        [item.id],
+      )
+    ).rows[0];
+    const entries = (
+      await db.query(
+        "SELECT id,kind,amount_tzs,description,payment_method,external_reference,created_at FROM folio_entries WHERE reservation_id=$1 ORDER BY created_at,id",
+        [item.id],
+      )
+    ).rows;
+    await db.query(
+      "INSERT INTO commercial_documents(property_id,reservation_id,kind,locale,snapshot,created_by_subject) VALUES($1,$2,'statement','en',$3,$4)",
+      [
+        propertyId,
+        item.id,
+        JSON.stringify({
+          property_name: property.name,
+          jurisdiction: "zanzibar",
+          reservation: r,
+          entries,
+          balance_tzs: entries.reduce(
+            (sum, e) => sum + Number(e.amount_tzs),
+            0,
+          ),
+          notice:
+            "Fictional reference statement. Commercial record only; not a tax invoice or fiscal receipt.",
+        }),
+        subject,
+      ],
+    );
+  }
   const refundStay = reservations[0];
   const refund = (
     await db.query(

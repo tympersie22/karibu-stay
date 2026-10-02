@@ -653,6 +653,8 @@ export function createHotelOperations({
             )
           ).rows[0];
           if (!prior) throw new ApiError(404, "maintenance_not_found");
+          if (prior.status === "resolved")
+            throw new ApiError(409, "invalid_status");
           if (
             status === "resolved" &&
             (Number(prior.requested_extra_tzs) > 0 ||
@@ -667,6 +669,22 @@ export function createHotelOperations({
               [ticketId, propertyId, status],
             )
           ).rows[0];
+          if (status === "resolved")
+            await db.query(
+              "UPDATE rooms SET housekeeping_status='inspect' WHERE id=$1 AND property_id=$2",
+              [prior.room_id, propertyId],
+            );
+          await db.query(
+            "INSERT INTO maintenance_events(ticket_id,action,note,actor_subject) VALUES($1,$2,$3,$4)",
+            [
+              ticketId,
+              status,
+              status === "resolved"
+                ? "Repair complete. Room returned for housekeeping inspection."
+                : `Status changed to ${status}`,
+              subject,
+            ],
+          );
           await audit(
             db,
             propertyId,

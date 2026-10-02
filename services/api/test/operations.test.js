@@ -345,6 +345,21 @@ test("check-in, role-limited payment recording and check-out are auditable", asy
     200,
   );
   assert.equal(
+    (await request(path + "/check-in", "desk_test", "POST")).body.error,
+    "room_not_ready",
+  );
+  assert.equal(
+    (
+      await request(
+        `/v1/properties/${p1}/rooms/${roomId}`,
+        "house_test",
+        "PATCH",
+        { housekeeping_status: "ready" },
+      )
+    ).status,
+    200,
+  );
+  assert.equal(
     (await request(path + "/check-in", "desk_test", "POST")).status,
     200,
   );

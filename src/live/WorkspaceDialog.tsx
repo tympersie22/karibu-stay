@@ -12,14 +12,18 @@ export function WorkspaceDialog({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
-  close.current = onClose;
+  const pending = useRef(busy);
+  useEffect(() => {
+    close.current = onClose;
+    pending.current = busy;
+  }, [onClose, busy]);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     ref.current?.focus();
     const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) {
+      if (event.key === "Escape" && !pending.current) {
         event.preventDefault();
         close.current();
       }
@@ -58,7 +62,7 @@ export function WorkspaceDialog({
       document.body.style.overflow = overflow;
       previous?.focus();
     };
-  }, [busy]);
+  }, []);
   return (
     <div
       className="ks-workspace-overlay"
