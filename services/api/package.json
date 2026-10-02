@@ -3,13 +3,18 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22 <23" },
+  "engines": {
+    "node": ">=22 <23"
+  },
   "scripts": {
     "start": "node src/server.js",
     "db:migrate": "node src/migrate.js",
-    "check": "node --check src/server.js && node --check src/migrate.js"
+    "db:bootstrap": "node src/bootstrap.js",
+    "check": "node --check src/server.js && node --check src/hotel-operations.js && node --check src/workspace.js && node --check src/reference-hotel.js && node --check src/migrate.js && node --check src/bootstrap.js && node --check test/operations.test.js",
+    "test:integration": "node --test test/operations.test.js"
   },
   "dependencies": {
+    "@clerk/backend": "^3.21.0",
     "pg": "^8.16.3"
   }
 }

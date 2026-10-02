@@ -41,3 +41,9 @@ Airbnb's catalogue profile also lists Swahili among its supported languages. Tha
 ## What this research does not prove
 
 Appllama shows product patterns and current catalogue metadata; it does not validate Tanzania law, hotel workflow correctness, price willingness, App Store approval or accessibility. Those require operator interviews, native-user testing, legal/fiscal review and release evidence.
+
+## 1 October 2026 — Stoic reference for the staff web workspace
+
+The Appllama MCP connection was checked again (1,500 monthly credits available at the start of this session). I inspected Stoic's Home (3 screens), Trends (6), Check-In (3) and Profile (4) flows, including the Home Dashboard and Activity Trends images. The relevant pattern is a quiet neutral canvas, one large task-focused area, small status markers, distinct white information cards, and a stable navigation model. The Trends view keeps a time filter and metric explanation close to the data instead of turning the whole page into charts. The Home view places the next meaningful action above secondary content.
+
+Karibu's web adaptation uses that hierarchy for hotel work: arrivals and room readiness are the first view; reservations, rooms and folios stay in persistent navigation; the reservation detail appears beside the list on wide screens. The palette remains Karibu's warm neutral family with a single olive action accent. Motion is limited to hover/press feedback and is removed when the browser requests reduced motion. Stoic's journaling copy, illustrations, upsells and screen geometry are not copied. Appllama is a mobile reference library, so the desktop grid and form behavior also need direct browser verification and hotel-staff acceptance.
