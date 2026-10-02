@@ -1960,3 +1960,14 @@
 .ks-workspace-dialog:focus {
   outline: none;
 }
+
+.ks-hotel-shell .ks-topbar {
+  flex-shrink: 0;
+}
+@media (min-width: 1100px) {
+  .ks-hotel-shell .ks-workspace-detail > .ks-panel:first-child {
+    max-height: calc(100vh - 260px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
