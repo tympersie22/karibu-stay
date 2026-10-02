@@ -1,6 +1,7 @@
 const form = document.querySelector("#booking-form");
 if (form) {
   const sw = document.body.dataset.locale === "sw";
+  const reference = document.body.dataset.reference === "true";
   const status = document.querySelector("#form-status");
   const offers = document.querySelector("#offers");
   const guestFields = document.querySelector("#guest-fields");
@@ -52,7 +53,18 @@ if (form) {
       const response = await fetch(`/api/availability?${query}`);
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "availability_failed");
-      currentOffers = result.offers || [];
+      const grouped = new Map();
+      for (const offer of result.offers || []) {
+        const key = JSON.stringify([
+          offer.room_type,
+          offer.rate_plan_id,
+          offer.total_tzs,
+        ]);
+        const group = grouped.get(key);
+        if (group) group.available_count++;
+        else grouped.set(key, { ...offer, available_count: 1 });
+      }
+      currentOffers = Array.from(grouped.values());
       if (!currentOffers.length) {
         say(
           "No rooms are available for these dates. Please try another stay.",
@@ -74,7 +86,12 @@ if (form) {
         radio.value = String(index);
         radio.checked = index === 0;
         const name = document.createElement("strong");
-        name.textContent = `${offer.room_type} · ${offer.rate_plan_name}`;
+        const plan = offer.rate_plan_name.startsWith(offer.room_type)
+          ? offer.rate_plan_name
+              .slice(offer.room_type.length)
+              .replace(/^[\s·—-]+/, "")
+          : offer.rate_plan_name;
+        name.textContent = `${offer.room_type} · ${plan} · ${offer.available_count} ${sw ? "vinapatikana" : "available"}`;
         const price = document.createElement("span");
         price.textContent = `TZS ${Number(offer.total_tzs).toLocaleString("en-TZ")}`;
         label.append(radio, name, price);
@@ -133,8 +150,12 @@ if (form) {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "request_failed");
       say(
-        "Request received. The hotel will contact you to confirm; no room is held yet.",
-        "Ombi limepokelewa. Hoteli itawasiliana nawe kuthibitisha; chumba bado hakijazuiwa.",
+        reference
+          ? "Sample request received. Open Booking requests in the owner dashboard to confirm it. No email is sent."
+          : "Request received. The hotel will contact you to confirm; no room is held yet.",
+        reference
+          ? "Ombi la mfano limepokelewa. Fungua Maombi ya nafasi kwenye dashibodi kuthibitisha. Hakuna barua pepe inayotumwa."
+          : "Ombi limepokelewa. Hoteli itawasiliana nawe kuthibitisha; chumba bado hakijazuiwa.",
       );
       submit.hidden = true;
     } catch {
