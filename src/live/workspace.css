@@ -1956,3 +1956,7 @@
     transform: none;
   }
 }
+
+.ks-workspace-dialog:focus {
+  outline: none;
+}

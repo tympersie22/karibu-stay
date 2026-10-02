@@ -119,7 +119,6 @@ export function DashboardWeb({
   const departures = stays.filter(
     (s) => s.departure.slice(0, 10) === day && s.status === "inhouse",
   );
-  const inhouse = stays.filter((s) => s.status === "inhouse");
   const categories = [
     {
       key: "occupied",
@@ -164,7 +163,7 @@ export function DashboardWeb({
   const ready = categories[1].count,
     totalRooms = rooms.length,
     occupancy = totalRooms
-      ? Math.round((inhouse.length / totalRooms) * 100)
+      ? Math.round((categories[0].count / totalRooms) * 100)
       : 0;
   const revenue = (w?.daily ?? []).reduce(
     (sum, r) => sum + Number(r.revenue_tzs ?? 0),
@@ -282,7 +281,7 @@ export function DashboardWeb({
               "rooms",
               t("Occupancy now", "Vyumba vilivyokaliwa"),
               `${occupancy}%`,
-              `${inhouse.length} ${t("of", "kati ya")} ${totalRooms} ${t("rooms occupied", "vyumba vimekaliwa")}`,
+              `${categories[0].count} ${t("of", "kati ya")} ${totalRooms} ${t("rooms occupied", "vyumba vimekaliwa")}`,
               () => onPage("rooms"),
             )}
             {metric(
@@ -614,10 +613,26 @@ export function DashboardWeb({
               </div>
               <div className="ks-schedule-bars">
                 {[
-                  { label: "08–11", n: departures.length, type: "out" },
-                  { label: "11–14", n: needsCleaning.length, type: "clean" },
-                  { label: "14–18", n: arrivals.length, type: "in" },
-                  { label: "18–22", n: w?.inquiry_count ?? 0, type: "request" },
+                  {
+                    label: t("Departures", "Kuondoka"),
+                    n: departures.length,
+                    type: "out",
+                  },
+                  {
+                    label: t("Rooms", "Vyumba"),
+                    n: needsCleaning.length,
+                    type: "clean",
+                  },
+                  {
+                    label: t("Arrivals", "Kuwasili"),
+                    n: arrivals.length,
+                    type: "in",
+                  },
+                  {
+                    label: t("Requests", "Maombi"),
+                    n: w?.inquiry_count ?? 0,
+                    type: "request",
+                  },
                 ].map((v) => (
                   <div key={v.label}>
                     <div className="ks-schedule-track">
