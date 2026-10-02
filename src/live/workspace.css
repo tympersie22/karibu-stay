@@ -166,6 +166,8 @@
 .ks-hotel-shell .ks-main {
   min-width: 0;
   width: calc(100% - 214px);
+  height: 100dvh;
+  overflow: hidden;
 }
 .ks-hotel-shell .ks-topbar {
   height: 72px;
@@ -305,9 +307,15 @@
   height: 31px;
 }
 .ks-hotel-shell .ks-content {
+  flex: 1;
+  min-height: 0;
   padding: 22px 28px 30px;
   max-width: 1530px;
   margin: 0 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
 }
 .ks-reference-banner {
   display: flex;
