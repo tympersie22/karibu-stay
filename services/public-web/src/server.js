@@ -90,6 +90,7 @@ const html = (site, locale) => {
     ${site.is_reference ? `<div class="reference-notice"><strong>${sw ? "Hoteli ya mfano" : "Reference hotel"}</strong> · ${sw ? "The Quiet Stay ni hoteli ya kubuni. Hakuna malazi halisi wala malipo. Tumia taarifa za mfano pekee." : "The Quiet Stay is fictional. No real accommodation or payments. Use sample details only."}</div>` : ""}
     <a class="skip" href="#main">${sw ? "Ruka hadi maudhui" : "Skip to content"}</a>
     <header class="top"><a class="wordmark" href="/${locale}">${safe(site.name)}<span>.</span></a>
+      <a class="site-back" data-back href="/karibu/${locale}">← ${sw ? "Rudi" : "Back"}</a>
       <nav aria-label="${sw ? "Urambazaji" : "Navigation"}"><a href="#stay">${sw ? "Ukaaji" : "The stay"}</a><a href="#rooms">${sw ? "Vyumba" : "Rooms"}</a><a href="#contact">${sw ? "Mawasiliano" : "Contact"}</a></nav>
       <div class="language" aria-label="Language"><a href="/en" lang="en" ${!sw ? 'aria-current="page"' : ""}>EN</a><a href="/sw" lang="sw" ${sw ? 'aria-current="page"' : ""}>SW</a></div></header>
     <main id="main"><section class="hero" id="stay"><div class="hero-copy"><span class="eyebrow">${site.jurisdiction === "zanzibar" ? "ZANZIBAR · TANZANIA" : "TANZANIA MAINLAND"}</span>

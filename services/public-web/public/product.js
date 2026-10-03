@@ -1,3 +1,9 @@
+document.querySelector("[data-back]")?.addEventListener("click", (event) => {
+  if (window.history.length > 1) {
+    event.preventDefault();
+    window.history.back();
+  }
+});
 const tabs = [...document.querySelectorAll('[role="tab"]')];
 function activate(key, focus = false) {
   for (const tab of tabs) {
