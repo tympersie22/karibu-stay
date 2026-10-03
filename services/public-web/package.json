@@ -8,7 +8,8 @@
   },
   "scripts": {
     "start": "node src/server.js",
-    "check": "node --check src/server.js && node --check src/product.js && node --check public/product.js && node --check public/site.js",
-    "test": "node --test test/site.test.js"
+    "build:pages": "node src/build-pages.js",
+    "check": "node --check src/server.js && node --check src/product.js && node --check src/build-pages.js && node --check public/product.js && node --check public/site.js",
+    "test": "node --test test/*.test.js"
   }
 }

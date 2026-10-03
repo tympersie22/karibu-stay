@@ -46,3 +46,9 @@ jobs:
         working-directory: services/public-web
       - run: npm test
         working-directory: services/public-web
+      - run: npm run build:pages
+        working-directory: services/public-web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: karibu-cloudflare-pages
+          path: services/public-web/dist
