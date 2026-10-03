@@ -1269,6 +1269,22 @@ summary:focus-visible {
     display: none;
   }
 }
+.hero-note,
+.eyebrow,
+.preview-meta,
+.product-nav nav,
+.product-hero p,
+.hero-caption,
+.manifesto p,
+.feature p,
+.team-section p,
+.handoff p,
+.language-section p,
+.questions details p,
+.closing p,
+.product-footer > span {
+  color: #606b58;
+}
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

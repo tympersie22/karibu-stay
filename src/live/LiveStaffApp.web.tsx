@@ -2062,8 +2062,8 @@ function StaffWeb() {
                   <h1>{tr("Folio & payments", "Hesabu na malipo")}</h1>
                   <p>
                     {tr(
-                      "Review open balances and record payments received outside Karibu.",
-                      "Kagua salio na andika malipo yaliyopokelewa nje ya Karibu.",
+                      "Review open balances and record payments received outside Karibu Stay.",
+                      "Kagua salio na andika malipo yaliyopokelewa nje ya Karibu Stay.",
                     )}
                   </p>
                 </div>

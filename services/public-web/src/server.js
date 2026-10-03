@@ -104,7 +104,7 @@ const html = (site, locale) => {
         ${site.booking_enabled ? "" : `<p class="closed">${sw ? "Maombi ya nafasi kwa mtandao bado hayajafunguliwa." : "Online booking requests are not open yet."}</p>`}</section>
       <section class="contact" id="contact"><span class="eyebrow">${sw ? "TUWASILIANE" : "GET IN TOUCH"}</span><h2>${sw ? "Tunasubiri kukukaribisha." : "We look forward to welcoming you."}</h2>
         <a href="mailto:${safe(site.contact_email)}">${safe(site.contact_email)} <span aria-hidden="true">↗</span></a></section></main>
-      <footer><span>${safe(site.name)} · ${site.jurisdiction === "zanzibar" ? "Zanzibar" : "Tanzania Mainland"}</span><span>© ${new Date().getUTCFullYear()} ${safe(site.name)}</span></footer>
+      <footer><span>${safe(site.name)} · ${site.jurisdiction === "zanzibar" ? "Zanzibar" : "Tanzania Mainland"}</span><a href="/karibu/${locale}">${sw ? "Inaendeshwa na" : "Powered by"} Karibu Stay</a><span>© ${new Date().getUTCFullYear()} ${safe(site.name)}</span></footer>
     </body></html>`;
 };
 const counters = new Map();
