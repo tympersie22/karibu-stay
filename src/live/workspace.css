@@ -2839,23 +2839,32 @@
     max-width: none;
   }
   .ks-hotel-shell .ks-task-row {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: 57px minmax(0, 1fr) 16px;
     gap: 14px !important;
     padding: 20px 16px !important;
   }
   .ks-task-row .ks-task-content {
-    flex: 1;
+    grid-column: 2;
+    grid-row: 1;
   }
   .ks-task-row .ks-task-room {
     min-width: 57px;
     font-size: 23px;
+    grid-column: 1;
+    grid-row: 1;
+    align-self: start;
   }
   .ks-task-row .ks-task-status {
     display: inline-block;
-    margin-left: 71px;
+    margin-left: 0;
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
   }
   .ks-task-row > svg {
-    margin-left: auto;
+    grid-column: 3;
+    grid-row: 1 / 3;
   }
   .ks-team-grid {
     grid-template-columns: minmax(0, 1fr);
