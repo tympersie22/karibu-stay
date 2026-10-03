@@ -1,3 +1,4 @@
+import { useDisplayMoney } from "./DisplayCurrency";
 import { useState } from "react";
 import { useAuth } from "@clerk/expo";
 import { useQuery } from "@tanstack/react-query";
@@ -102,7 +103,7 @@ export function DashboardWeb({
       notation: "compact",
       maximumFractionDigits: 1,
     }).format(n);
-  const money = (n: number) => `TZS ${compact(n)}`;
+  const money = useDisplayMoney(locale, true);
   const date = (value: string) =>
     new Intl.DateTimeFormat(locale === "sw" ? "sw-TZ" : "en-TZ", {
       day: "numeric",
@@ -192,7 +193,9 @@ export function DashboardWeb({
     r,
   }));
   const plot = chartPoints.map((p) => `${p.x},${p.y}`).join(" ");
-  const canGuests = ["owner", "manager", "front_desk", "finance"].includes(property.role);
+  const canGuests = ["owner", "manager", "front_desk", "finance"].includes(
+    property.role,
+  );
   const canFinance = ["owner", "manager", "finance"].includes(property.role);
   const metric = (
     icon: IconName,
@@ -447,7 +450,9 @@ export function DashboardWeb({
                         textAnchor="end"
                         className="ks-chart-axis"
                       >
-                        {compact((chartMax * i) / 3)}
+                        {canFinance
+                          ? money((chartMax * i) / 3)
+                          : compact((chartMax * i) / 3)}
                       </text>
                     </g>
                   ))}

@@ -26,6 +26,7 @@ test("Pages build has independent bilingual SEO, working staff links and no book
         ),
       );
       assert.match(html, /href="https:\/\/staff.example.com"/);
+      assert.match(html, /data-back href="https:\/\/amka-labs/);
       assert.match(html, /hreflang="sw"/);
       assert.match(html, /amka-labs.mbwanaally1088.workers.dev/);
       assert.doesNotMatch(html, /PUBLIC_BOOKING_PROXY_TOKEN|CLERK_SECRET_KEY/);

@@ -30,6 +30,11 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      - run: npm run build
+        env:
+          EXPO_PUBLIC_APP_MODE: production
+          EXPO_PUBLIC_API_URL: https://api.example.com
+          EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2xlcmsuZXhhbXBsZS5jb20k
       - run: npm ci
         working-directory: services/api
       - run: npm run check

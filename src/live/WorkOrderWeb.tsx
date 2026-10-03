@@ -1,3 +1,4 @@
+import { useDisplayMoney } from "./DisplayCurrency";
 import { useState } from "react";
 import { useAuth } from "@clerk/expo";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -21,8 +22,7 @@ export function WorkOrderWeb({
   const { getToken } = useAuth();
   const qc = useQueryClient();
   const t = (en: string, sw: string) => (locale === "sw" ? sw : en);
-  const money = (value: number | string) =>
-    `TZS ${Number(value).toLocaleString(locale === "sw" ? "sw-TZ" : "en-TZ")}`;
+  const money = useDisplayMoney(locale);
   const [step, setStep] = useState<
     "detail" | "assign" | "confirm" | "extra" | "request"
   >("detail");
@@ -105,12 +105,19 @@ export function WorkOrderWeb({
           {ticket ? t("Room", "Chumba") + " " + ticket.room_number : "…"}
         </span>
         <button
-          className="ks-icon-button"
-          onClick={onClose}
+          className="ks-workspace-back"
+          onClick={() => (step === "detail" ? onClose() : setStep("detail"))}
           disabled={action.isPending}
-          aria-label={t("Close work order", "Funga kazi")}
+          aria-label={
+            step === "detail"
+              ? t("Back to workspace", "Rudi kwenye sehemu ya kazi")
+              : t("Back to work order", "Rudi kwenye kazi ya matengenezo")
+          }
         >
-          <Icon name="close" />
+          <span className="ks-back-arrow">
+            <Icon name="arrow" size={16} />
+          </span>
+          {t("Back", "Rudi")}
         </button>
       </div>
       {details.isPending ? (

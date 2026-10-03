@@ -546,3 +546,20 @@ footer {
 .reference-notice strong {
   font-weight: 600;
 }
+
+.site-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .top {
+    flex-wrap: wrap;
+    gap: 10px;
+    height: auto;
+    min-height: 75px;
+    padding: 12px 20px;
+  }
+}

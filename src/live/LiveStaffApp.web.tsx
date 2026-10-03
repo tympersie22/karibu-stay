@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { Navigator, Slot, Stack } from "expo-router";
 import { ClerkProvider, useAuth, useClerk } from "@clerk/expo";
 import { SignIn, SignUp } from "@clerk/expo/web";
 import {
@@ -22,6 +23,13 @@ import { DashboardWeb, type OperationSection } from "./DashboardWeb";
 import { WorkOrderWeb } from "./WorkOrderWeb";
 import { TasksWeb, TeamWeb, type Tasks } from "./TeamWeb";
 import { WorkspaceIcon as Icon, type IconName } from "./WorkspaceIcon";
+import {
+  CurrencyControl,
+  DisplayCurrencyProvider,
+  useDisplayMoney,
+} from "./DisplayCurrency";
+import { formatTzs } from "./currency";
+import { useWorkspaceNavigation } from "./useWorkspaceNavigation";
 import "./staff-web.css";
 import "./workspace.css";
 
@@ -85,9 +93,41 @@ export function LiveStaffRoot() {
       localization={locale === "sw" ? swahiliSignIn : undefined}
     >
       <QueryClientProvider client={queryClient}>
-        <StaffWeb />
+        <StaffSession />
       </QueryClientProvider>
     </ClerkProvider>
+  );
+}
+
+function StaffSession() {
+  const { userId } = useAuth();
+  return (
+    <DisplayCurrencyProvider
+      key={userId ?? "signed-out"}
+      userKey={userId ?? "signed-out"}
+    >
+      <Navigator initialRouteName="index">
+        <Navigator.Screen name="index" />
+        <Navigator.Screen name="workspace" />
+        <Stack.Protected guard={false}>
+          {[
+            "(tabs)",
+            "welcome",
+            "stay/[id]",
+            "room/[id]",
+            "flows",
+            "property",
+            "plans",
+            "website",
+            "insights",
+          ].map((name) => (
+            <Navigator.Screen key={name} name={name} />
+          ))}
+        </Stack.Protected>
+        <Slot />
+        <StaffWeb />
+      </Navigator>
+    </DisplayCurrencyProvider>
   );
 }
 
@@ -95,27 +135,38 @@ function StaffWeb() {
   const locale = useHotel((s) => s.locale);
   const theme = useHotel((s) => s.theme);
   const [search, setSearch] = useState("");
-  const [operationSection, setOperationSection] =
-    useState<OperationSection>("rates");
-  const [workOrderId, setWorkOrderId] = useState("");
+  const contentRef = useRef<HTMLElement>(null);
+  const {
+    page,
+    setPage,
+    operationSection,
+    setOperationSection,
+    workOrderId,
+    setWorkOrderId,
+    selectedId,
+    setSelectedId,
+    newBooking,
+    setNewBooking,
+    newRoom,
+    setNewRoom,
+    editingRoomId,
+    setEditingRoomId,
+    openDocumentId,
+    setOpenDocumentId,
+    back,
+  } = useWorkspaceNavigation(contentRef);
   const { isLoaded, isSignedIn, userId, getToken } = useAuth();
   const { signOut } = useClerk();
   const qc = useQueryClient();
   const tr = (en: string, sw: string) => (locale === "sw" ? sw : en);
-  const money = (value: string | number) =>
-    `TZS ${new Intl.NumberFormat(locale === "sw" ? "sw-TZ" : "en-TZ").format(Number(value))}`;
+  const money = useDisplayMoney(locale);
+  const ledgerMoney = (value: string | number) => formatTzs(value, locale);
   const date = (value: string) =>
     new Intl.DateTimeFormat(locale === "sw" ? "sw-TZ" : "en-TZ", {
       day: "numeric",
       month: "short",
       timeZone: "UTC",
     }).format(new Date(`${value.slice(0, 10)}T12:00:00Z`));
-  const [page, setPage] = useState<Page>(() =>
-    typeof window !== "undefined" &&
-    new URLSearchParams(window.location.search).get("view") === "tasks"
-      ? "tasks"
-      : "today",
-  );
   const [reservationQuery, setReservationQuery] = useState("");
   const [reservationStatus, setReservationStatus] = useState("all");
   const [reservationSort, setReservationSort] = useState("arrival");
@@ -123,9 +174,6 @@ function StaffWeb() {
   const [roomStatus, setRoomStatus] = useState("all");
   const [roomSort, setRoomSort] = useState("number");
   const [propertyId, setPropertyId] = useState("");
-  const [selectedId, setSelectedId] = useState("");
-  const [newBooking, setNewBooking] = useState(false);
-  const [newRoom, setNewRoom] = useState(false);
   const [feedback, setFeedback] = useState<{
     message: string;
     error?: boolean;
@@ -141,7 +189,6 @@ function StaffWeb() {
   const [roomType, setRoomType] = useState("");
   const [roomRate, setRoomRate] = useState("");
   const [roomBlocked, setRoomBlocked] = useState(true);
-  const [editingRoomId, setEditingRoomId] = useState("");
   const [editRoomNumber, setEditRoomNumber] = useState("");
   const [editRoomType, setEditRoomType] = useState("");
   const [editRoomRate, setEditRoomRate] = useState("");
@@ -152,7 +199,6 @@ function StaffWeb() {
   const [refundAmount, setRefundAmount] = useState("");
   const [refundReason, setRefundReason] = useState("");
   const [refundReference, setRefundReference] = useState("");
-  const [openDocumentId, setOpenDocumentId] = useState("");
   const bookingAttempt = useRef<{ body: string; key: string } | null>(null);
   const paymentAttempt = useRef<{ body: string; key: string } | null>(null);
   const me = useQuery({
@@ -439,6 +485,15 @@ function StaffWeb() {
                 <SignIn routing="hash" />
               )}
             </div>
+            <a
+              className="ks-workspace-back"
+              href={`https://karibu-stay-public.mbwanaally1088.workers.dev/karibu/${locale}/`}
+            >
+              <span className="ks-back-arrow">
+                <Icon name="arrow" size={16} />
+              </span>
+              {tr("Back", "Rudi")}
+            </a>
             <p className="ks-auth-note">
               {tr(
                 "Access is granted by your hotel administrator.",
@@ -779,7 +834,13 @@ function StaffWeb() {
                   value={property.id}
                   onChange={(event) => {
                     setPropertyId(event.target.value);
+                    setPage("today");
                     setSelectedId("");
+                    setWorkOrderId("");
+                    setNewBooking(false);
+                    setNewRoom(false);
+                    setEditingRoomId("");
+                    setOpenDocumentId("");
                   }}
                 >
                   {me.data.properties.map((item) => (
@@ -830,7 +891,21 @@ function StaffWeb() {
             </button>
           </div>
         </header>
-        <main className="ks-content">
+        <main className="ks-content" ref={contentRef}>
+          <div className="ks-page-toolbar">
+            <button
+              className="ks-workspace-back"
+              type="button"
+              onClick={() => back(locale)}
+              disabled={mutation.isPending}
+            >
+              <span className="ks-back-arrow">
+                <Icon name="arrow" size={17} />
+              </span>
+              {tr("Back", "Rudi")}
+            </button>
+            <CurrencyControl locale={locale} />
+          </div>
           {(property.is_reference || property.reference_setup_allowed) && (
             <div className="ks-reference-banner">
               <Icon name="leaf" size={16} />
@@ -1640,13 +1715,15 @@ function StaffWeb() {
                               {document.snapshot.entries.map((entry) => (
                                 <div className="ks-folio-row" key={entry.id}>
                                   <span>{entry.description}</span>
-                                  <strong>{money(entry.amount_tzs)}</strong>
+                                  <strong>
+                                    {ledgerMoney(entry.amount_tzs)}
+                                  </strong>
                                 </div>
                               ))}
                               <div className="ks-folio-row">
                                 <strong>{tr("Balance", "Salio")}</strong>
                                 <strong>
-                                  {money(document.snapshot.balance_tzs)}
+                                  {ledgerMoney(document.snapshot.balance_tzs)}
                                 </strong>
                               </div>
                               <p className="ks-hint">
@@ -2152,7 +2229,7 @@ function StaffWeb() {
           ticketId={workOrderId}
           property={property}
           locale={locale}
-          onClose={() => setWorkOrderId("")}
+          onClose={() => back(locale)}
         />
       )}
       <nav
