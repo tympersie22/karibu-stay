@@ -10,8 +10,10 @@ type Locale = "en" | "sw";
 export type Tasks = { tasks: WorkTicket[]; open_count: number };
 function Summary({
   items,
+  unavailable = false,
 }: {
   items: { label: string; value: number; icon: IconName }[];
+  unavailable?: boolean;
 }) {
   return (
     <div className="ks-people-summary">
@@ -21,7 +23,7 @@ function Summary({
             <Icon name={v.icon} size={16} />
             {v.label}
           </span>
-          <strong>{v.value.toLocaleString()}</strong>
+          <strong>{unavailable ? "—" : v.value.toLocaleString()}</strong>
         </div>
       ))}
     </div>
@@ -150,6 +152,7 @@ export function TasksWeb({
         </span>
       </div>
       <Summary
+        unavailable={loading || !!error}
         items={[
           {
             label: t("To do", "Zinazoendelea"),
@@ -271,7 +274,7 @@ export function TasksWeb({
         <div className="ks-task-list">
           <div className="ks-list-caption">
             <span>
-              {list.length} {t("tasks", "kazi")}
+              {list.length} {t(list.length === 1 ? "task" : "tasks", "kazi")}
             </span>
             <span>
               {t("Deadlines shown in EAT", "Muda umeonyeshwa kwa EAT")}
@@ -477,6 +480,7 @@ export function TeamWeb({
         </button>
       </div>
       <Summary
+        unavailable={team.isPending || !!team.error}
         items={[
           { label: t("People", "Watu"), value: all.length, icon: "people" },
           {
@@ -572,7 +576,8 @@ export function TeamWeb({
           </p>
         </div>
         <span className="ks-directory-count">
-          {list.length} {t("people", "watu")}
+          {team.isPending || team.error ? "—" : list.length}{" "}
+          {t(list.length === 1 ? "person" : "people", "watu")}
         </span>
       </div>
       <div className="ks-team-toolbar">
