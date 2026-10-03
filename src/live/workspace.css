@@ -2139,8 +2139,23 @@
     z-index: 70;
   }
   .ks-hotel-shell .ks-mobile-nav button {
+    position: relative;
     color: var(--ks-muted);
     font-size: 10px;
+  }
+  .ks-mobile-task-count {
+    position: absolute;
+    top: -5px;
+    right: 3px;
+    background: var(--ks-accent);
+    color: var(--ks-accent-ink);
+    min-width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 9px;
+    border: 2px solid var(--ks-card);
   }
   .ks-hotel-shell .ks-mobile-nav button[aria-current="page"] {
     color: var(--ks-accent);

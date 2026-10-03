@@ -100,7 +100,7 @@ export function TasksWeb({
                 <small>
                   {v.assignee_name} ·{" "}
                   {v.due_at
-                    ? `${t("Due", "Mwisho")} ${new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(v.due_at))}`
+                    ? `${t("Due", "Mwisho")} ${new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Dar_es_Salaam" }).format(new Date(v.due_at))} EAT`
                     : t("No deadline", "Hakuna muda wa mwisho")}
                 </small>
               </span>

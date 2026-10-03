@@ -2196,6 +2196,17 @@ function StaffWeb() {
                   team: tr("Team", "Timu"),
                 }[value]
               }
+              {value === "tasks" && !!tasks.data?.open_count && (
+                <span
+                  className="ks-mobile-task-count"
+                  aria-label={tr(
+                    "Open assigned tasks",
+                    "Kazi ulizopewa zinazoendelea",
+                  )}
+                >
+                  {tasks.data.open_count}
+                </span>
+              )}
             </button>
           ))}
       </nav>
