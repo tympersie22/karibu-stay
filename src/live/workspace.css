@@ -115,6 +115,13 @@
   cursor: pointer;
   font-size: 12px;
 }
+.ks-rate-edit .ks-rate-input {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--ks-muted);
+  font-size: 10px;
+}
 .ks-currency-form-actions {
   display: flex;
   justify-content: space-between;
