@@ -1505,16 +1505,19 @@ function RateCard({
       </div>
       {canManage && (
         <div className="ks-rate-edit">
-          <input
-            type="number"
-            min="1"
-            aria-label={t(
-              `Nightly rate for ${plan.name}`,
-              `Bei ya usiku kwa ${plan.name}`,
-            )}
-            value={rate}
-            onChange={(event) => setRate(event.target.value)}
-          />
+          <label className="ks-rate-input">
+            <span>{t("Nightly rate (TZS)", "Bei ya usiku (TZS)")}</span>
+            <input
+              type="number"
+              min="1"
+              aria-label={t(
+                `Nightly rate (TZS) for ${plan.name}`,
+                `Bei ya usiku (TZS) kwa ${plan.name}`,
+              )}
+              value={rate}
+              onChange={(event) => setRate(event.target.value)}
+            />
+          </label>
           <label className="ks-check">
             <input
               type="checkbox"
