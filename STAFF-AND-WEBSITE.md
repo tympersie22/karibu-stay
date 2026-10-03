@@ -1,0 +1,15 @@
+# Karibu Stay: team access and official website
+
+The official product site is served by the existing production public-web service at `/karibu/en` and `/karibu/sw`. Its root redirects to the English product page. The fictional Quiet Stay hotel pages remain at `/en` and `/sw`, with `noindex` and exclusion from the sitemap. Product pages have independent canonical links, English/Swahili alternate links, social metadata, and crawlable server-rendered content.
+
+The website adapts patterns from 28 Stoic screens researched through the connected Appllama MCP: warm neutral surfaces, editorial hierarchy, a dark main action, modular choices and restrained motion. The interactive workspace tour uses explicitly illustrative sample data. Original UI elements replace competitor artwork. Tabs support keyboard navigation; motion respects reduced-motion preferences; the page remains readable without JavaScript.
+
+Owners use **Team & access** to add a teammate and invite a verified work email with a hotel-specific role. Clerk's backend key stays in the API's Railway environment. New users receive a Clerk invitation valid for seven days, returning to the hosted staff app. Existing Clerk accounts use the same staff login link without a second signup. `/v1/me` matches pending hotel invitations only to email addresses that Clerk marks verified. Client-supplied email or metadata cannot grant membership. New membership is scoped to the invited property; existing organization owner memberships remain intact.
+
+**My tasks** shows only maintenance work assigned to the signed-in person's linked team record, sorted by completion and deadline. The sidebar count and task list poll every 30 seconds while open. Assignees can update checklists, add notes, request extra costs and finish work. Assignment and approval of extra costs remain owner/manager operations. A maintenance role has no guest, reservation, finance, directory or unrelated work-order access. Task completion returns the room for inspection. A name without a linked login is explicitly marked “Invite needed.”
+
+Invitation emails are implemented. Automatic assignment email, SMS and push notifications are not yet implemented; managers should ensure staff sign in and use My tasks. No actual third-party teammate was emailed during development verification.
+
+Current release limits remain explicit: Clerk is still a development instance until a controlled custom domain permits production configuration; finance uses TZS and East Africa Time; payments/refunds record external transactions; OTA imports use CSV. International product positioning does not imply validated tax/payment/currency support in every jurisdiction.
+
+Validation runs through GitHub CI with an isolated database, including verified versus unverified email claims, property isolation within one organization, assigned-work visibility, forbidden approvals and completion. Hosted production pages and protected endpoints are then checked on Railway. No local app runtime is needed.

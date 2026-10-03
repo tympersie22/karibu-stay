@@ -132,15 +132,39 @@ test("reference property supports exploration without search indexing or real gu
     await (await fetch(base + "/robots.txt")).text(),
     /Disallow: \//,
   );
-  assert.doesNotMatch(
-    await (await fetch(base + "/sitemap.xml")).text(),
-    /<loc>/,
-  );
+  const sitemap = await (await fetch(base + "/sitemap.xml")).text();
+  assert.match(sitemap, /\/karibu\/en/);
+  assert.doesNotMatch(sitemap, new RegExp(`<loc>${base}/en</loc>`));
 });
 test("returns noindex when the property is unpublished", async () => {
   published = false;
   const response = await fetch(base + "/en");
   assert.equal(response.status, 404);
   assert.equal(response.headers.get("x-robots-tag"), "noindex");
-  assert.equal((await fetch(base + "/sitemap.xml")).status, 404);
+  assert.equal((await fetch(base + "/sitemap.xml")).status, 200);
+  assert.equal((await fetch(base + "/karibu/en")).status, 200);
+});
+test("official site stays crawlable independently of the reference hotel", async () => {
+  const root = await fetch(base + "/", { redirect: "manual" });
+  assert.equal(root.headers.get("location"), "/karibu/en");
+  const en = await fetch(base + "/karibu/en");
+  const markup = await en.text();
+  assert.equal(en.status, 200);
+  assert.equal(en.headers.get("x-robots-tag"), null);
+  assert.match(markup, /Less admin/);
+  assert.match(markup, /role="tablist"/);
+  assert.match(
+    markup,
+    /href="https:\/\/karibu-stay-production-5151.up.railway.app"/,
+  );
+  assert.match(markup, /hreflang="sw"/);
+  assert.match(markup, /current finance release uses TZS/);
+  const sw = await (await fetch(base + "/karibu/sw")).text();
+  assert.match(sw, /<html lang="sw">/);
+  assert.match(sw, /Ukarimu zaidi/);
+  assert.doesNotMatch(markup, /private-test-token/);
+  assert.equal(
+    (await fetch(base + "/product.css")).headers.get("content-type"),
+    "text/css; charset=utf-8",
+  );
 });

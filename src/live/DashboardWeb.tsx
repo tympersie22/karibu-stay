@@ -11,6 +11,7 @@ export type TeamMember = {
   specialty: string;
   capacity: number;
   open_jobs: number;
+  has_login?: boolean;
 };
 export type WorkTicket = {
   id: string;
@@ -191,7 +192,7 @@ export function DashboardWeb({
     r,
   }));
   const plot = chartPoints.map((p) => `${p.x},${p.y}`).join(" ");
-  const canGuests = property.role !== "housekeeping";
+  const canGuests = ["owner", "manager", "front_desk", "finance"].includes(property.role);
   const canFinance = ["owner", "manager", "finance"].includes(property.role);
   const metric = (
     icon: IconName,

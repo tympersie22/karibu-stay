@@ -44,7 +44,7 @@ export default function More() {
           </View>
           <View style={{ flex: 1, gap: 4 }}>
             <Txt size={22} weight="600">
-              karibu stay.
+              Karibu Stay.
             </Txt>
             <Txt size={13} muted>
               {t("A calmer way to host.", "Njia tulivu ya kuwakaribisha.")}
@@ -139,8 +139,8 @@ export default function More() {
         <Label>{t("Built around hospitality", "Imejengwa kwa ukarimu")}</Label>
         <Txt size={14} muted>
           {t(
-            "One thoughtful place for your guests, your team and your next chapter. Made for Mainland Tanzania and Zanzibar.",
-            "Sehemu moja kwa wageni, timu na hatua yako inayofuata. Kwa Tanzania Bara na Zanzibar.",
+            "One thoughtful place for your guests, your team and your next chapter.",
+            "Sehemu moja kwa wageni, timu na hatua yako inayofuata.",
           )}
         </Txt>
         <Txt size={12} muted>

@@ -39,13 +39,15 @@ export function createWorkspace({
       const canFinance = ["owner", "manager", "finance"].includes(
         property.role,
       );
-      const canGuests = property.role !== "housekeeping";
+      const canGuests = ["owner", "manager", "front_desk", "finance"].includes(
+        property.role,
+      );
       const span = Number(url.searchParams.get("days") || 14);
       assert([7, 14, 28].includes(span));
       const day = (
-        await pool.query(
-          "SELECT (now() AT TIME ZONE 'Africa/Dar_es_Salaam')::date::text AS day",
-        )
+        await pool.query("SELECT (now() AT TIME ZONE $1)::date::text AS day", [
+          property.time_zone,
+        ])
       ).rows[0].day;
       const [
         profile,
@@ -84,7 +86,7 @@ export function createWorkspace({
           [propertyId],
         ),
         pool.query(
-          `SELECT t.*,COUNT(m.id) FILTER(WHERE m.status<>'resolved')::integer AS open_jobs
+          `SELECT t.id,t.name,t.role,t.specialty,t.capacity,(t.identity_subject IS NOT NULL) AS has_login,COUNT(m.id) FILTER(WHERE m.status<>'resolved')::integer AS open_jobs
           FROM property_team t LEFT JOIN maintenance_tickets m ON m.assigned_to=t.id
           WHERE t.property_id=$1 GROUP BY t.id ORDER BY t.name`,
           [propertyId],
@@ -136,21 +138,31 @@ export function createWorkspace({
     if (resource === "work-orders" && parts.length === 5) {
       const ticketId = id(parts[4]);
       if (req.method === "GET") {
-        await access(pool, propertyId, subject, "read");
+        const property = await access(pool, propertyId, subject, "read");
         const ticket = (
           await pool.query(
-            `SELECT m.*,r.number AS room_number,r.room_type,t.name AS assignee_name
+            `SELECT m.*,r.number AS room_number,r.room_type,t.name AS assignee_name,t.identity_subject AS assigned_subject
           FROM maintenance_tickets m JOIN rooms r ON r.id=m.room_id LEFT JOIN property_team t ON t.id=m.assigned_to
           WHERE m.id=$1 AND m.property_id=$2`,
             [ticketId, propertyId],
           )
         ).rows[0];
         if (!ticket) throw new ApiError(404, "maintenance_not_found");
+        const canUpdate =
+          ["owner", "manager"].includes(property.role) ||
+          ticket.assigned_subject === subject;
+        if (property.role === "maintenance" && !canUpdate)
+          throw new ApiError(404, "maintenance_not_found");
+        delete ticket.assigned_subject;
         const events = await pool.query(
           "SELECT id,action,note,created_at FROM maintenance_events WHERE ticket_id=$1 ORDER BY created_at",
           [ticketId],
         );
-        return send(res, 200, { ticket, events: events.rows });
+        return send(res, 200, {
+          ticket,
+          events: events.rows,
+          can_update: canUpdate,
+        });
       }
       if (req.method === "PATCH") {
         const body = await json(req);
@@ -167,7 +179,7 @@ export function createWorkspace({
           ].includes(action),
         );
         const ticket = await tx(async (db) => {
-          await access(db, propertyId, subject, "manage");
+          const property = await access(db, propertyId, subject, "read");
           const prior = (
             await db.query(
               "SELECT * FROM maintenance_tickets WHERE id=$1 AND property_id=$2 FOR UPDATE",
@@ -175,6 +187,15 @@ export function createWorkspace({
             )
           ).rows[0];
           if (!prior) throw new ApiError(404, "maintenance_not_found");
+          if (!["owner", "manager"].includes(property.role)) {
+            if (["assign", "approve_extra", "decline_extra"].includes(action))
+              throw new ApiError(403, "forbidden");
+            const own = await db.query(
+              "SELECT 1 FROM property_team WHERE id=$1 AND property_id=$2 AND identity_subject=$3",
+              [prior.assigned_to, propertyId, subject],
+            );
+            if (!own.rowCount) throw new ApiError(403, "forbidden");
+          }
           if (prior.status === "resolved" && action !== "note")
             throw new ApiError(409, "invalid_status");
           let note = "";
