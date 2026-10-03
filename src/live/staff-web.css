@@ -307,6 +307,54 @@
   line-height: 1.5;
   margin: 0;
 }
+.ks-list-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  margin: 16px 0 19px;
+  padding: 13px;
+  border: 1px solid var(--ks-line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ks-soft) 35%, var(--ks-card));
+}
+.ks-list-controls label {
+  display: grid;
+  gap: 5px;
+  min-width: 150px;
+  color: var(--ks-muted);
+  font-size: 10px;
+  font-weight: 650;
+}
+.ks-list-controls .ks-list-search {
+  flex: 1 1 230px;
+}
+.ks-list-controls input,
+.ks-list-controls select {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid var(--ks-line);
+  border-radius: 7px;
+  background: var(--ks-card);
+  color: var(--ks-ink);
+  font: inherit;
+  font-size: 12px;
+}
+.ks-list-controls input:focus-visible,
+.ks-list-controls select:focus-visible {
+  outline: 2px solid var(--ks-accent);
+  outline-offset: 2px;
+}
+.ks-list-count {
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  padding: 0 5px;
+  color: var(--ks-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
 .ks-eyebrow {
   color: var(--ks-muted);
   font-size: 11px;

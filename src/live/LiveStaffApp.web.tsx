@@ -103,6 +103,12 @@ function StaffWeb() {
       timeZone: "UTC",
     }).format(new Date(`${value.slice(0, 10)}T12:00:00Z`));
   const [page, setPage] = useState<Page>("today");
+  const [reservationQuery, setReservationQuery] = useState("");
+  const [reservationStatus, setReservationStatus] = useState("all");
+  const [reservationSort, setReservationSort] = useState("arrival");
+  const [roomQuery, setRoomQuery] = useState("");
+  const [roomStatus, setRoomStatus] = useState("all");
+  const [roomSort, setRoomSort] = useState("number");
   const [propertyId, setPropertyId] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const [newBooking, setNewBooking] = useState(false);
@@ -268,6 +274,46 @@ function StaffWeb() {
   };
   const items = stays.data?.reservations ?? [];
   const roomItems = rooms.data?.rooms ?? [];
+  const filteredReservations = items
+    .filter((item) => {
+      const query = reservationQuery.trim().toLowerCase();
+      const matchesQuery =
+        !query ||
+        `${item.guest_name} ${item.room_number} ${item.guest_email ?? ""} ${item.status}`
+          .toLowerCase()
+          .includes(query);
+      return (
+        matchesQuery &&
+        (reservationStatus === "all" || item.status === reservationStatus)
+      );
+    })
+    .sort((a, b) => {
+      if (reservationSort === "guest")
+        return a.guest_name.localeCompare(b.guest_name);
+      if (reservationSort === "room")
+        return a.room_number.localeCompare(b.room_number, undefined, {
+          numeric: true,
+        });
+      return a.arrival.localeCompare(b.arrival);
+    });
+  const filteredRooms = roomItems
+    .filter((room) => {
+      const query = roomQuery.trim().toLowerCase();
+      const blocked = !!(room.blocked_reason || room.maintenance_open);
+      const currentStatus = blocked ? "blocked" : room.housekeeping_status;
+      const matchesQuery =
+        !query ||
+        `${room.number} ${room.room_type}`.toLowerCase().includes(query);
+      return (
+        matchesQuery && (roomStatus === "all" || currentStatus === roomStatus)
+      );
+    })
+    .sort((a, b) => {
+      if (roomSort === "type") return a.room_type.localeCompare(b.room_type);
+      if (roomSort === "rate")
+        return Number(a.nightly_rate_tzs) - Number(b.nightly_rate_tzs);
+      return a.number.localeCompare(b.number, undefined, { numeric: true });
+    });
   const selected = items.find((item) => item.id === selectedId);
   const status = (value: string) =>
     ({
@@ -823,6 +869,67 @@ function StaffWeb() {
                       "Kuanzia wiki iliyopita hadi siku 90 zijazo",
                     ),
                   )}
+                  <div
+                    className="ks-list-controls"
+                    aria-label={tr(
+                      "Reservation filters and sorting",
+                      "Vichujio na mpangilio wa nafasi",
+                    )}
+                  >
+                    <label className="ks-list-search">
+                      <span>{tr("Search stays", "Tafuta nafasi")}</span>
+                      <input
+                        type="search"
+                        value={reservationQuery}
+                        onChange={(event) =>
+                          setReservationQuery(event.target.value)
+                        }
+                        placeholder={tr(
+                          "Guest, room, or email",
+                          "Mgeni, chumba au barua pepe",
+                        )}
+                      />
+                    </label>
+                    <label>
+                      <span>{tr("Status", "Hali")}</span>
+                      <select
+                        value={reservationStatus}
+                        onChange={(event) =>
+                          setReservationStatus(event.target.value)
+                        }
+                      >
+                        <option value="all">
+                          {tr("All stays", "Nafasi zote")}
+                        </option>
+                        <option value="reserved">{status("reserved")}</option>
+                        <option value="inhouse">{status("inhouse")}</option>
+                        <option value="departed">{status("departed")}</option>
+                        <option value="cancelled">{status("cancelled")}</option>
+                      </select>
+                    </label>
+                    <label>
+                      <span>{tr("Sort by", "Panga kwa")}</span>
+                      <select
+                        value={reservationSort}
+                        onChange={(event) =>
+                          setReservationSort(event.target.value)
+                        }
+                      >
+                        <option value="arrival">
+                          {tr("Arrival date", "Tarehe ya kuwasili")}
+                        </option>
+                        <option value="guest">
+                          {tr("Guest name", "Jina la mgeni")}
+                        </option>
+                        <option value="room">
+                          {tr("Room number", "Namba ya chumba")}
+                        </option>
+                      </select>
+                    </label>
+                    <small className="ks-list-count">
+                      {filteredReservations.length} {tr("shown", "zinaonekana")}
+                    </small>
+                  </div>
                   {!canViewGuests ? (
                     <Empty>
                       {tr(
@@ -834,8 +941,8 @@ function StaffWeb() {
                     <Loading />
                   ) : stays.error ? (
                     <ErrorText message={String(stays.error)} />
-                  ) : items.length ? (
-                    items.map((item) => (
+                  ) : filteredReservations.length ? (
+                    filteredReservations.map((item) => (
                       <StayRow
                         key={item.id}
                         item={item}
@@ -848,8 +955,12 @@ function StaffWeb() {
                   ) : (
                     <Empty>
                       {tr(
-                        "No reservations yet. Add a room, then create the first reservation.",
-                        "Hakuna nafasi bado. Ongeza chumba, kisha weka nafasi ya kwanza.",
+                        items.length
+                          ? "No stays match these filters."
+                          : "No reservations yet. Add a room, then create the first reservation.",
+                        items.length
+                          ? "Hakuna nafasi zinazolingana na vichujio hivi."
+                          : "Hakuna nafasi bado. Ongeza chumba, kisha weka nafasi ya kwanza.",
                       )}
                     </Empty>
                   )}
@@ -1592,180 +1703,261 @@ function StaffWeb() {
               ) : rooms.error ? (
                 <ErrorText message={String(rooms.error)} />
               ) : roomItems.length ? (
-                <div className="ks-room-grid">
-                  {roomItems.map((room) => (
-                    <section className="ks-panel ks-room-card" key={room.id}>
-                      <div className="ks-room-card-head">
-                        <span className="ks-room-number">{room.number}</span>
-                        <Status
-                          value={
-                            room.blocked_reason || room.maintenance_open
-                              ? "blocked"
-                              : room.housekeeping_status
-                          }
-                          label={
-                            room.blocked_reason || room.maintenance_open
-                              ? tr("Blocked", "Kimezuiwa")
-                              : status(room.housekeeping_status)
-                          }
-                        />
-                      </div>
-                      <h2>{room.room_type}</h2>
-                      <p>
-                        {money(room.nightly_rate_tzs)}{" "}
-                        <span>{tr("per night", "kwa usiku")}</span>
-                      </p>
-                      {(room.blocked_reason || room.maintenance_open) && (
-                        <div className="ks-blocked">
-                          {room.blocked_reason ||
-                            tr(
-                              "Open maintenance ticket",
-                              "Tiketi ya matengenezo iko wazi",
-                            )}
-                        </div>
-                      )}
-                      {canManage && (
-                        <button
-                          className="ks-quiet-action"
-                          type="button"
-                          onClick={() => {
-                            if (editingRoomId === room.id) {
-                              setEditingRoomId("");
-                            } else {
-                              setEditingRoomId(room.id);
-                              setEditRoomNumber(room.number);
-                              setEditRoomType(room.room_type);
-                              setEditRoomRate(String(room.nightly_rate_tzs));
-                            }
-                          }}
+                <>
+                  <div
+                    className="ks-list-controls"
+                    aria-label={tr(
+                      "Room filters and sorting",
+                      "Vichujio na mpangilio wa vyumba",
+                    )}
+                  >
+                    <label className="ks-list-search">
+                      <span>{tr("Search rooms", "Tafuta vyumba")}</span>
+                      <input
+                        type="search"
+                        value={roomQuery}
+                        onChange={(event) => setRoomQuery(event.target.value)}
+                        placeholder={tr(
+                          "Room number or type",
+                          "Namba au aina ya chumba",
+                        )}
+                      />
+                    </label>
+                    <label>
+                      <span>{tr("Room status", "Hali ya chumba")}</span>
+                      <select
+                        value={roomStatus}
+                        onChange={(event) => setRoomStatus(event.target.value)}
+                      >
+                        <option value="all">
+                          {tr("All rooms", "Vyumba vyote")}
+                        </option>
+                        <option value="ready">{status("ready")}</option>
+                        <option value="dirty">{status("dirty")}</option>
+                        <option value="inspect">{status("inspect")}</option>
+                        <option value="blocked">
+                          {tr("Blocked", "Vimezuiwa")}
+                        </option>
+                      </select>
+                    </label>
+                    <label>
+                      <span>{tr("Sort by", "Panga kwa")}</span>
+                      <select
+                        value={roomSort}
+                        onChange={(event) => setRoomSort(event.target.value)}
+                      >
+                        <option value="number">
+                          {tr("Room number", "Namba ya chumba")}
+                        </option>
+                        <option value="type">
+                          {tr("Room type", "Aina ya chumba")}
+                        </option>
+                        <option value="rate">
+                          {tr("Nightly rate", "Bei ya usiku")}
+                        </option>
+                      </select>
+                    </label>
+                    <small className="ks-list-count">
+                      {filteredRooms.length} {tr("of", "kati ya")}{" "}
+                      {roomItems.length} {tr("rooms", "vyumba")}
+                    </small>
+                  </div>
+                  {filteredRooms.length ? (
+                    <div className="ks-room-grid">
+                      {filteredRooms.map((room) => (
+                        <section
+                          className="ks-panel ks-room-card"
+                          key={room.id}
                         >
-                          {editingRoomId === room.id
-                            ? tr("Cancel editing", "Ghairi kuhariri")
-                            : tr("Edit details", "Hariri taarifa")}
-                        </button>
-                      )}
-                      {canManage && editingRoomId === room.id && (
-                        <form
-                          className="ks-form ks-room-edit"
-                          onSubmit={(event) => {
-                            event.preventDefault();
-                            run(
-                              {
-                                path: `${base}/rooms/${room.id}`,
-                                method: "PATCH",
-                                body: {
-                                  number: editRoomNumber.trim(),
-                                  room_type: editRoomType.trim(),
-                                  nightly_rate_tzs: Number(editRoomRate),
-                                },
-                              },
-                              () => setEditingRoomId(""),
-                            );
-                          }}
-                        >
-                          <label>
-                            {tr("Room number", "Namba ya chumba")}
-                            <input
-                              required
-                              maxLength={32}
-                              value={editRoomNumber}
-                              onChange={(event) =>
-                                setEditRoomNumber(event.target.value)
+                          <div className="ks-room-card-head">
+                            <span className="ks-room-number">
+                              {room.number}
+                            </span>
+                            <Status
+                              value={
+                                room.blocked_reason || room.maintenance_open
+                                  ? "blocked"
+                                  : room.housekeeping_status
+                              }
+                              label={
+                                room.blocked_reason || room.maintenance_open
+                                  ? tr("Blocked", "Kimezuiwa")
+                                  : status(room.housekeeping_status)
                               }
                             />
-                          </label>
-                          <label>
-                            {tr("Room type", "Aina ya chumba")}
-                            <input
-                              required
-                              maxLength={100}
-                              value={editRoomType}
-                              onChange={(event) =>
-                                setEditRoomType(event.target.value)
-                              }
-                            />
-                          </label>
-                          <label>
-                            {tr("Nightly rate (TZS)", "Bei kwa usiku (TZS)")}
-                            <input
-                              type="number"
-                              min="1"
-                              step="1"
-                              required
-                              value={editRoomRate}
-                              onChange={(event) =>
-                                setEditRoomRate(event.target.value)
-                              }
-                            />
-                          </label>
-                          <button
-                            className="ks-button"
-                            type="submit"
-                            disabled={
-                              mutation.isPending ||
-                              !Number.isSafeInteger(Number(editRoomRate)) ||
-                              Number(editRoomRate) <= 0
-                            }
-                          >
-                            {tr("Save details", "Hifadhi taarifa")}
-                          </button>
-                        </form>
-                      )}
-                      {canManage && room.blocked_reason && (
-                        <button
-                          className="ks-quiet-action"
-                          type="button"
-                          disabled={mutation.isPending}
-                          onClick={() => {
-                            if (
-                              window.confirm(
+                          </div>
+                          <h2>{room.room_type}</h2>
+                          <p>
+                            {money(room.nightly_rate_tzs)}{" "}
+                            <span>{tr("per night", "kwa usiku")}</span>
+                          </p>
+                          {(room.blocked_reason || room.maintenance_open) && (
+                            <div className="ks-blocked">
+                              {room.blocked_reason ||
                                 tr(
-                                  "Confirm this room exists and is ready to accept reservations?",
-                                  "Thibitisha chumba hiki kipo na kinaweza kupokea nafasi?",
-                                ),
-                              )
-                            )
-                              run({
-                                path: `${base}/rooms/${room.id}`,
-                                method: "PATCH",
-                                body: { blocked_reason: null },
-                              });
-                          }}
-                        >
-                          {tr("Make available", "Ruhusu nafasi")}
-                        </button>
-                      )}
-                      {canHousekeep && (
-                        <div className="ks-status-actions">
-                          {(["ready", "dirty", "inspect"] as const).map(
-                            (value) => (
-                              <button
-                                key={value}
-                                type="button"
-                                aria-pressed={
-                                  room.housekeeping_status === value
+                                  "Open maintenance ticket",
+                                  "Tiketi ya matengenezo iko wazi",
+                                )}
+                            </div>
+                          )}
+                          {canManage && (
+                            <button
+                              className="ks-quiet-action"
+                              type="button"
+                              onClick={() => {
+                                if (editingRoomId === room.id) {
+                                  setEditingRoomId("");
+                                } else {
+                                  setEditingRoomId(room.id);
+                                  setEditRoomNumber(room.number);
+                                  setEditRoomType(room.room_type);
+                                  setEditRoomRate(
+                                    String(room.nightly_rate_tzs),
+                                  );
                                 }
+                              }}
+                            >
+                              {editingRoomId === room.id
+                                ? tr("Cancel editing", "Ghairi kuhariri")
+                                : tr("Edit details", "Hariri taarifa")}
+                            </button>
+                          )}
+                          {canManage && editingRoomId === room.id && (
+                            <form
+                              className="ks-form ks-room-edit"
+                              onSubmit={(event) => {
+                                event.preventDefault();
+                                run(
+                                  {
+                                    path: `${base}/rooms/${room.id}`,
+                                    method: "PATCH",
+                                    body: {
+                                      number: editRoomNumber.trim(),
+                                      room_type: editRoomType.trim(),
+                                      nightly_rate_tzs: Number(editRoomRate),
+                                    },
+                                  },
+                                  () => setEditingRoomId(""),
+                                );
+                              }}
+                            >
+                              <label>
+                                {tr("Room number", "Namba ya chumba")}
+                                <input
+                                  required
+                                  maxLength={32}
+                                  value={editRoomNumber}
+                                  onChange={(event) =>
+                                    setEditRoomNumber(event.target.value)
+                                  }
+                                />
+                              </label>
+                              <label>
+                                {tr("Room type", "Aina ya chumba")}
+                                <input
+                                  required
+                                  maxLength={100}
+                                  value={editRoomType}
+                                  onChange={(event) =>
+                                    setEditRoomType(event.target.value)
+                                  }
+                                />
+                              </label>
+                              <label>
+                                {tr(
+                                  "Nightly rate (TZS)",
+                                  "Bei kwa usiku (TZS)",
+                                )}
+                                <input
+                                  type="number"
+                                  min="1"
+                                  step="1"
+                                  required
+                                  value={editRoomRate}
+                                  onChange={(event) =>
+                                    setEditRoomRate(event.target.value)
+                                  }
+                                />
+                              </label>
+                              <button
+                                className="ks-button"
+                                type="submit"
                                 disabled={
                                   mutation.isPending ||
-                                  room.housekeeping_status === value
+                                  !Number.isSafeInteger(Number(editRoomRate)) ||
+                                  Number(editRoomRate) <= 0
                                 }
-                                onClick={() =>
+                              >
+                                {tr("Save details", "Hifadhi taarifa")}
+                              </button>
+                            </form>
+                          )}
+                          {canManage && room.blocked_reason && (
+                            <button
+                              className="ks-quiet-action"
+                              type="button"
+                              disabled={mutation.isPending}
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    tr(
+                                      "Confirm this room exists and is ready to accept reservations?",
+                                      "Thibitisha chumba hiki kipo na kinaweza kupokea nafasi?",
+                                    ),
+                                  )
+                                )
                                   run({
                                     path: `${base}/rooms/${room.id}`,
                                     method: "PATCH",
-                                    body: { housekeeping_status: value },
-                                  })
-                                }
-                              >
-                                {status(value)}
-                              </button>
-                            ),
+                                    body: { blocked_reason: null },
+                                  });
+                              }}
+                            >
+                              {tr("Make available", "Ruhusu nafasi")}
+                            </button>
                           )}
-                        </div>
-                      )}
+                          {canHousekeep && (
+                            <div className="ks-status-actions">
+                              {(["ready", "dirty", "inspect"] as const).map(
+                                (value) => (
+                                  <button
+                                    key={value}
+                                    type="button"
+                                    aria-pressed={
+                                      room.housekeeping_status === value
+                                    }
+                                    disabled={
+                                      mutation.isPending ||
+                                      room.housekeeping_status === value
+                                    }
+                                    onClick={() =>
+                                      run({
+                                        path: `${base}/rooms/${room.id}`,
+                                        method: "PATCH",
+                                        body: { housekeeping_status: value },
+                                      })
+                                    }
+                                  >
+                                    {status(value)}
+                                  </button>
+                                ),
+                              )}
+                            </div>
+                          )}
+                        </section>
+                      ))}
+                    </div>
+                  ) : (
+                    <section className="ks-panel">
+                      <Empty>
+                        {tr(
+                          "No rooms match these filters.",
+                          "Hakuna vyumba vinavyolingana na vichujio hivi.",
+                        )}
+                      </Empty>
                     </section>
-                  ))}
-                </div>
+                  )}
+                </>
               ) : (
                 <section className="ks-panel">
                   <Empty>

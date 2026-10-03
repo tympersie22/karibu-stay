@@ -141,6 +141,12 @@ export function OperationsWeb({
   const [ticketTitle, setTicketTitle] = useState("");
   const [ticketNotes, setTicketNotes] = useState("");
   const [ticketPriority, setTicketPriority] = useState("normal");
+  const [ticketQuery, setTicketQuery] = useState("");
+  const [ticketStatus, setTicketStatus] = useState("all");
+  const [ticketSort, setTicketSort] = useState("priority");
+  const [inquiryQuery, setInquiryQuery] = useState("");
+  const [inquiryStatus, setInquiryStatus] = useState("all");
+  const [inquirySort, setInquirySort] = useState("arrival");
   const [otaCsv, setOtaCsv] = useState("");
   const [otaPreview, setOtaPreview] = useState<Record<string, string>[]>([]);
   const [otaResults, setOtaResults] = useState<
@@ -183,6 +189,49 @@ export function OperationsWeb({
     queryFn: () => api<{ inquiries: Inquiry[] }>(getToken, `${base}/inquiries`),
     enabled: canDesk,
   });
+  const visibleTickets = (maintenance.data?.tickets ?? [])
+    .filter((ticket) => {
+      const query = ticketQuery.trim().toLowerCase();
+      const matchesQuery =
+        !query ||
+        `${ticket.room_number} ${ticket.title} ${ticket.notes}`
+          .toLowerCase()
+          .includes(query);
+      return (
+        matchesQuery &&
+        (ticketStatus === "all" || ticket.status === ticketStatus)
+      );
+    })
+    .sort((a, b) => {
+      if (ticketSort === "room")
+        return a.room_number.localeCompare(b.room_number, undefined, {
+          numeric: true,
+        });
+      if (ticketSort === "status") return a.status.localeCompare(b.status);
+      const weight = (priority: string) =>
+        ({ urgent: 0, normal: 1, low: 2 })[priority] ?? 3;
+      return weight(a.priority) - weight(b.priority);
+    });
+  const visibleInquiries = (inquiries.data?.inquiries ?? [])
+    .filter((item) => {
+      const query = inquiryQuery.trim().toLowerCase();
+      const matchesQuery =
+        !query ||
+        `${item.guest_name} ${item.guest_email} ${item.room_number}`
+          .toLowerCase()
+          .includes(query);
+      return (
+        matchesQuery &&
+        (inquiryStatus === "all" || item.status === inquiryStatus)
+      );
+    })
+    .sort((a, b) => {
+      if (inquirySort === "guest")
+        return a.guest_name.localeCompare(b.guest_name);
+      if (inquirySort === "amount")
+        return Number(b.quoted_total_tzs) - Number(a.quoted_total_tzs);
+      return a.arrival.localeCompare(b.arrival);
+    });
   const imports = useQuery({
     queryKey: ["ops-imports", property.id],
     queryFn: () =>
@@ -672,12 +721,63 @@ export function OperationsWeb({
                 "Tiketi wazi huzuia nafasi mpya na mapokezi kwa chumba hicho.",
               )}
             </p>
+            <div
+              className="ks-list-controls"
+              aria-label={t(
+                "Maintenance filters and sorting",
+                "Vichujio na mpangilio wa matengenezo",
+              )}
+            >
+              <label className="ks-list-search">
+                <span>{t("Search tickets", "Tafuta tiketi")}</span>
+                <input
+                  type="search"
+                  value={ticketQuery}
+                  onChange={(event) => setTicketQuery(event.target.value)}
+                  placeholder={t("Room or issue", "Chumba au tatizo")}
+                />
+              </label>
+              <label>
+                <span>{t("Status", "Hali")}</span>
+                <select
+                  value={ticketStatus}
+                  onChange={(event) => setTicketStatus(event.target.value)}
+                >
+                  <option value="all">{t("All tickets", "Tiketi zote")}</option>
+                  <option value="open">{t("Open", "Wazi")}</option>
+                  <option value="in_progress">
+                    {t("In progress", "Inaendelea")}
+                  </option>
+                  <option value="resolved">
+                    {t("Resolved", "Imetatuliwa")}
+                  </option>
+                </select>
+              </label>
+              <label>
+                <span>{t("Sort by", "Panga kwa")}</span>
+                <select
+                  value={ticketSort}
+                  onChange={(event) => setTicketSort(event.target.value)}
+                >
+                  <option value="priority">
+                    {t("Priority", "Kipaumbele")}
+                  </option>
+                  <option value="room">
+                    {t("Room number", "Namba ya chumba")}
+                  </option>
+                  <option value="status">{t("Status", "Hali")}</option>
+                </select>
+              </label>
+              <small className="ks-list-count">
+                {visibleTickets.length} {t("shown", "zinaonekana")}
+              </small>
+            </div>
             {maintenance.isPending ? (
               <p>{t("Loading…", "Inapakia…")}</p>
             ) : maintenance.error ? (
               <p role="alert">{String(maintenance.error)}</p>
-            ) : maintenance.data?.tickets.length ? (
-              maintenance.data.tickets.map((ticket) => (
+            ) : visibleTickets.length ? (
+              visibleTickets.map((ticket) => (
                 <article className="ks-ops-item" key={ticket.id}>
                   <div>
                     <strong>
@@ -699,7 +799,15 @@ export function OperationsWeb({
               ))
             ) : (
               <p className="ks-empty">
-                {t("No maintenance tickets.", "Hakuna tiketi za matengenezo.")}
+                {maintenance.data?.tickets.length
+                  ? t(
+                      "No tickets match these filters.",
+                      "Hakuna tiketi zinazolingana na vichujio hivi.",
+                    )
+                  : t(
+                      "No maintenance tickets.",
+                      "Hakuna tiketi za matengenezo.",
+                    )}
               </p>
             )}
           </section>
@@ -794,12 +902,68 @@ export function OperationsWeb({
               "Maombi hayazuii chumba. Uthibitisho hukagua tena bei na upatikanaji.",
             )}
           </p>
+          <div
+            className="ks-list-controls"
+            aria-label={t(
+              "Booking request filters and sorting",
+              "Vichujio na mpangilio wa maombi ya nafasi",
+            )}
+          >
+            <label className="ks-list-search">
+              <span>{t("Search requests", "Tafuta maombi")}</span>
+              <input
+                type="search"
+                value={inquiryQuery}
+                onChange={(event) => setInquiryQuery(event.target.value)}
+                placeholder={t(
+                  "Guest, room, or email",
+                  "Mgeni, chumba au barua pepe",
+                )}
+              />
+            </label>
+            <label>
+              <span>{t("Status", "Hali")}</span>
+              <select
+                value={inquiryStatus}
+                onChange={(event) => setInquiryStatus(event.target.value)}
+              >
+                <option value="all">{t("All requests", "Maombi yote")}</option>
+                <option value="new">{t("New", "Mapya")}</option>
+                <option value="confirmed">
+                  {t("Confirmed", "Yamethibitishwa")}
+                </option>
+                <option value="declined">
+                  {t("Declined", "Yamekataliwa")}
+                </option>
+              </select>
+            </label>
+            <label>
+              <span>{t("Sort by", "Panga kwa")}</span>
+              <select
+                value={inquirySort}
+                onChange={(event) => setInquirySort(event.target.value)}
+              >
+                <option value="arrival">
+                  {t("Arrival date", "Tarehe ya kuwasili")}
+                </option>
+                <option value="guest">
+                  {t("Guest name", "Jina la mgeni")}
+                </option>
+                <option value="amount">
+                  {t("Highest amount", "Kiasi kikubwa")}
+                </option>
+              </select>
+            </label>
+            <small className="ks-list-count">
+              {visibleInquiries.length} {t("shown", "zinaonekana")}
+            </small>
+          </div>
           {inquiries.isPending ? (
             <p>{t("Loading…", "Inapakia…")}</p>
           ) : inquiries.error ? (
             <p role="alert">{String(inquiries.error)}</p>
-          ) : inquiries.data?.inquiries.length ? (
-            inquiries.data.inquiries.map((item) => (
+          ) : visibleInquiries.length ? (
+            visibleInquiries.map((item) => (
               <article className="ks-ops-item" key={item.id}>
                 <div>
                   <strong>
@@ -835,10 +999,15 @@ export function OperationsWeb({
             ))
           ) : (
             <p className="ks-empty">
-              {t(
-                "No direct requests yet.",
-                "Hakuna maombi ya moja kwa moja bado.",
-              )}
+              {inquiries.data?.inquiries.length
+                ? t(
+                    "No requests match these filters.",
+                    "Hakuna maombi yanayolingana na vichujio hivi.",
+                  )
+                : t(
+                    "No direct requests yet.",
+                    "Hakuna maombi ya moja kwa moja bado.",
+                  )}
             </p>
           )}
         </section>
