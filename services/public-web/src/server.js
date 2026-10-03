@@ -22,6 +22,13 @@ const productScript = await readFile(
 const staffUrl =
   process.env.STAFF_WEB_URL?.replace(/\/$/, "") ||
   "https://karibu-stay-production-5151.up.railway.app";
+const productOrigin = process.env.PRODUCT_SITE_ORIGIN?.replace(/\/$/, "");
+if (
+  productOrigin &&
+  (new URL(productOrigin).protocol !== "https:" ||
+    new URL(productOrigin).origin !== productOrigin)
+)
+  throw new Error("PRODUCT_SITE_ORIGIN must be an HTTPS origin");
 const assetVersion = createHash("sha256")
   .update(css)
   .update(script)
@@ -122,13 +129,17 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/health")
       return send(res, 200, "ok", "text/plain");
     if (req.method === "GET" && url.pathname === "/") {
-      res.writeHead(302, { location: "/karibu/en" });
+      res.writeHead(302, { location: `${productOrigin || ""}/karibu/en` });
       return res.end();
     }
     if (
       req.method === "GET" &&
       ["/karibu/en", "/karibu/sw"].includes(url.pathname)
-    )
+    ) {
+      if (productOrigin) {
+        res.writeHead(301, { location: `${productOrigin}${url.pathname}` });
+        return res.end();
+      }
       return send(
         res,
         200,
@@ -141,6 +152,7 @@ const server = http.createServer(async (req, res) => {
         "text/html; charset=utf-8",
         { "cache-control": "public, max-age=60" },
       );
+    }
     if (req.method === "GET" && url.pathname === "/product.css")
       return send(res, 200, productCss, "text/css; charset=utf-8", {
         "cache-control": "public, max-age=86400",
@@ -162,14 +174,14 @@ const server = http.createServer(async (req, res) => {
       return send(
         res,
         200,
-        `User-agent: *\nAllow: /karibu/\n${!site || site.is_reference ? "Disallow: /en\nDisallow: /sw\n" : "Allow: /\n"}Disallow: /api/\nSitemap: ${origin}/sitemap.xml\n`,
+        `User-agent: *\nAllow: /karibu/\n${!site || site.is_reference ? "Disallow: /en\nDisallow: /sw\n" : "Allow: /\n"}Disallow: /api/\nSitemap: ${productOrigin || origin}/sitemap.xml\n`,
         "text/plain; charset=utf-8",
       );
     if (req.method === "GET" && url.pathname === "/sitemap.xml")
       return send(
         res,
         200,
-        `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${["/karibu/en", "/karibu/sw", ...(!site || site.is_reference ? [] : ["/en", "/sw"])].map((path) => `<url><loc>${safe(origin)}${path}</loc></url>`).join("")}</urlset>`,
+        `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${["/karibu/en", "/karibu/sw", ...(!site || site.is_reference ? [] : ["/en", "/sw"])].map((path) => `<url><loc>${safe(path.startsWith("/karibu/") ? productOrigin || origin : origin)}${path}</loc></url>`).join("")}</urlset>`,
         "application/xml; charset=utf-8",
       );
     if (!site)
