@@ -147,6 +147,21 @@ export function CurrencyControl({ locale }: { locale: "en" | "sw" }) {
                 "Tumia kiwango chanya. Huhifadhiwa kwa akaunti yako katika kivinjari hiki.",
               )}
             </small>
+            {preferences.tzsPerUsd !== null && (
+              <button
+                type="button"
+                className="ks-currency-reset"
+                onClick={() => {
+                  update(defaultCurrency);
+                  setEditing(false);
+                }}
+              >
+                {t(
+                  "Reset to TZS and clear the exchange rate",
+                  "Rudisha TZS na uondoe kiwango cha ubadilishaji",
+                )}
+              </button>
+            )}
             <div className="ks-currency-form-actions">
               <button
                 type="button"

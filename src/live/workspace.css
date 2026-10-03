@@ -103,6 +103,18 @@
   color: var(--ks-muted);
   line-height: 1.6;
 }
+.ks-currency-reset {
+  display: block;
+  margin-top: 18px;
+  padding: 8px 0;
+  background: none;
+  border: 0;
+  color: var(--ks-muted);
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+  font-size: 12px;
+}
 .ks-currency-form-actions {
   display: flex;
   justify-content: space-between;
