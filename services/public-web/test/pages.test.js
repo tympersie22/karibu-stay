@@ -22,7 +22,7 @@ test("Pages build has independent bilingual SEO, working staff links and no book
       assert.match(
         html,
         new RegExp(
-          `rel="canonical" href="https://karibu-stay.pages.dev/karibu/${locale}"`,
+          `rel="canonical" href="https://karibu-stay.pages.dev/karibu/${locale}/"`,
         ),
       );
       assert.match(html, /href="https:\/\/staff.example.com"/);
@@ -36,7 +36,7 @@ test("Pages build has independent bilingual SEO, working staff links and no book
     );
     assert.equal(
       await readFile(`${temp}/_redirects`, "utf8"),
-      "/ /karibu/en 302\n/en /karibu/en 301\n/sw /karibu/sw 301\n",
+      "/ /karibu/en/ 302\n/en /karibu/en/ 301\n/sw /karibu/sw/ 301\n",
     );
     assert.deepEqual((await readdir(temp)).sort(), [
       "404.html",

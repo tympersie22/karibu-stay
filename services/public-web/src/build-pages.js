@@ -41,7 +41,7 @@ export async function buildPages({
     await mkdir(folder, { recursive: true });
     await writeFile(
       new URL("index.html", folder),
-      productPage({ locale, origin, staffUrl, version }),
+      productPage({ locale, origin, staffUrl, version, trailingSlash: true }),
     );
   }
   await copyFile(
@@ -54,7 +54,7 @@ export async function buildPages({
   );
   await writeFile(
     new URL("_redirects", directory),
-    "/ /karibu/en 302\n/en /karibu/en 301\n/sw /karibu/sw 301\n",
+    "/ /karibu/en/ 302\n/en /karibu/en/ 301\n/sw /karibu/sw/ 301\n",
   );
   await writeFile(
     new URL("_headers", directory),
@@ -76,7 +76,7 @@ export async function buildPages({
   );
   await writeFile(
     new URL("sitemap.xml", directory),
-    `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${["en", "sw"].map((locale) => `<url><loc>${origin}/karibu/${locale}</loc></url>`).join("")}</urlset>`,
+    `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${["en", "sw"].map((locale) => `<url><loc>${origin}/karibu/${locale}/</loc></url>`).join("")}</urlset>`,
   );
   await writeFile(
     new URL("404.html", directory),

@@ -129,7 +129,9 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/health")
       return send(res, 200, "ok", "text/plain");
     if (req.method === "GET" && url.pathname === "/") {
-      res.writeHead(302, { location: `${productOrigin || ""}/karibu/en` });
+      res.writeHead(302, {
+        location: productOrigin ? `${productOrigin}/karibu/en/` : "/karibu/en",
+      });
       return res.end();
     }
     if (
@@ -137,7 +139,7 @@ const server = http.createServer(async (req, res) => {
       ["/karibu/en", "/karibu/sw"].includes(url.pathname)
     ) {
       if (productOrigin) {
-        res.writeHead(301, { location: `${productOrigin}${url.pathname}` });
+        res.writeHead(301, { location: `${productOrigin}${url.pathname}/` });
         return res.end();
       }
       return send(
