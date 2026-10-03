@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { ClerkProvider, useAuth, useClerk } from "@clerk/expo";
-import { SignIn } from "@clerk/expo/web";
+import { SignIn, SignUp } from "@clerk/expo/web";
 import {
   QueryClient,
   QueryClientProvider,
@@ -20,6 +20,7 @@ import {
 import { OperationsWeb } from "./OperationsWeb";
 import { DashboardWeb, type OperationSection } from "./DashboardWeb";
 import { WorkOrderWeb } from "./WorkOrderWeb";
+import { TasksWeb, TeamWeb, type Tasks } from "./TeamWeb";
 import { WorkspaceIcon as Icon, type IconName } from "./WorkspaceIcon";
 import "./staff-web.css";
 import "./workspace.css";
@@ -59,7 +60,14 @@ const plusDays = (date: string, days: number) =>
   new Date(Date.parse(`${date}T12:00:00Z`) + days * 86_400_000)
     .toISOString()
     .slice(0, 10);
-type Page = "today" | "reservations" | "rooms" | "finance" | "operations";
+type Page =
+  | "today"
+  | "reservations"
+  | "rooms"
+  | "finance"
+  | "operations"
+  | "team"
+  | "tasks";
 type Action = {
   path: string;
   method: "POST" | "PATCH";
@@ -102,7 +110,12 @@ function StaffWeb() {
       month: "short",
       timeZone: "UTC",
     }).format(new Date(`${value.slice(0, 10)}T12:00:00Z`));
-  const [page, setPage] = useState<Page>("today");
+  const [page, setPage] = useState<Page>(() =>
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("view") === "tasks"
+      ? "tasks"
+      : "today",
+  );
   const [reservationQuery, setReservationQuery] = useState("");
   const [reservationStatus, setReservationStatus] = useState("all");
   const [reservationSort, setReservationSort] = useState("arrival");
@@ -158,11 +171,18 @@ function StaffWeb() {
     !!property && ["owner", "manager", "finance"].includes(property.role);
   const canHousekeep =
     !!property && ["owner", "manager", "housekeeping"].includes(property.role);
-  const canViewGuests = !!property && property.role !== "housekeeping";
+  const canViewGuests =
+    !!property &&
+    ["owner", "manager", "front_desk", "finance"].includes(property.role);
+  const tasks = useQuery({
+    queryKey: ["my-tasks", property?.id],
+    queryFn: () => api<Tasks>(getToken, `${base}/tasks`),
+    enabled: !!property,
+  });
   const rooms = useQuery({
     queryKey: ["web-rooms", property?.id],
     queryFn: () => api<{ rooms: Room[] }>(getToken, `${base}/rooms`),
-    enabled: !!property,
+    enabled: !!property && property.role !== "maintenance",
   });
   const bookingRates = useQuery({
     queryKey: ["web-booking-rates", property?.id],
@@ -356,7 +376,7 @@ function StaffWeb() {
       <div className="ks-auth">
         <div className="ks-auth-intro">
           <div className="ks-wordmark">
-            karibu<span>.</span>
+            Karibu Stay<span>.</span>
           </div>
           <div className="ks-auth-copy">
             <span className="ks-eyebrow">
@@ -380,8 +400,8 @@ function StaffWeb() {
           </div>
           <div className="ks-auth-foot">
             {tr(
-              "Built for Tanzania Mainland and Zanzibar",
-              "Imeundwa kwa Tanzania Bara na Zanzibar",
+              "Thoughtfully made for hospitality",
+              "Imeundwa kwa ukarimu na umakini",
             )}
           </div>
         </div>
@@ -410,7 +430,14 @@ function StaffWeb() {
               )}
             </p>
             <div className="ks-clerk">
-              <SignIn />
+              {typeof window !== "undefined" &&
+              new URLSearchParams(window.location.search).has(
+                "__clerk_ticket",
+              ) ? (
+                <SignUp routing="hash" />
+              ) : (
+                <SignIn routing="hash" />
+              )}
             </div>
             <p className="ks-auth-note">
               {tr(
@@ -442,7 +469,7 @@ function StaffWeb() {
     return (
       <div className="ks-centered ks-error">
         <div className="ks-wordmark">
-          karibu<span>.</span>
+          Karibu Stay<span>.</span>
         </div>
         <h1>{tr("Hotel access pending", "Ufikiaji wa hoteli unasubiri")}</h1>
         <p>
@@ -465,7 +492,7 @@ function StaffWeb() {
       <aside className="ks-sidebar">
         <div className="ks-brand">
           <div className="ks-wordmark">
-            karibu<span>.</span>
+            Karibu Stay<span>.</span>
           </div>
           <div className="ks-brand-label">
             {tr("Hotel workspace", "Sehemu ya kazi ya hoteli")}
@@ -493,31 +520,57 @@ function StaffWeb() {
               group: tr("WORKSPACE", "SEHEMU YA KAZI"),
               items: [
                 {
-                  label: tr("Dashboard", "Muhtasari"),
-                  icon: "dashboard",
-                  page: "today",
+                  label: tr("My tasks", "Kazi zangu"),
+                  icon: "check",
+                  page: "tasks",
                 },
-                {
-                  label: tr("Reservations", "Nafasi"),
-                  icon: "calendar",
-                  page: "reservations",
-                },
-                { label: tr("Rooms", "Vyumba"), icon: "rooms", page: "rooms" },
-                {
-                  label: tr("Work orders", "Kazi za matengenezo"),
-                  icon: "tools",
-                  section: "maintenance",
-                },
+                ...(property.role !== "maintenance"
+                  ? [
+                      {
+                        label: tr("Dashboard", "Muhtasari"),
+                        icon: "dashboard",
+                        page: "today",
+                      },
+                      {
+                        label: tr("Reservations", "Nafasi"),
+                        icon: "calendar",
+                        page: "reservations",
+                      },
+                      {
+                        label: tr("Rooms", "Vyumba"),
+                        icon: "rooms",
+                        page: "rooms",
+                      },
+                      {
+                        label: tr("Work orders", "Kazi za matengenezo"),
+                        icon: "tools",
+                        section: "maintenance",
+                      },
+                    ]
+                  : []),
               ],
             },
             {
               group: tr("MANAGEMENT", "USIMAMIZI"),
               items: [
-                {
-                  label: tr("Rates & availability", "Bei na upatikanaji"),
-                  icon: "calendar",
-                  section: "rates",
-                },
+                ...(canManage
+                  ? [
+                      {
+                        label: tr("Team & access", "Timu na ufikiaji"),
+                        icon: "people",
+                        page: "team",
+                      },
+                    ]
+                  : []),
+                ...(canViewGuests
+                  ? [
+                      {
+                        label: tr("Rates & availability", "Bei na upatikanaji"),
+                        icon: "calendar",
+                        section: "rates",
+                      },
+                    ]
+                  : []),
                 ...(canFinance
                   ? [
                       {
@@ -567,42 +620,55 @@ function StaffWeb() {
                   : []),
               ],
             },
-          ].map((group) => (
-            <div className="ks-nav-group" key={group.group}>
-              <span className="ks-nav-label">{group.group}</span>
-              {group.items.map((item) => {
-                const target = item as {
-                  label: string;
-                  icon: string;
-                  page?: string;
-                  section?: string;
-                };
-                const active = target.page
-                  ? page === target.page
-                  : page === "operations" &&
-                    operationSection === target.section;
-                return (
-                  <button
-                    key={target.label}
-                    type="button"
-                    className={active ? "ks-nav-active" : ""}
-                    aria-current={active ? "page" : undefined}
-                    onClick={() => {
-                      if (target.section)
-                        openOperation(target.section as OperationSection);
-                      else setPage(target.page as Page);
-                      setNewBooking(false);
-                      setSelectedId("");
-                      setSearch("");
-                    }}
-                  >
-                    <Icon name={target.icon as IconName} size={17} />
-                    {target.label}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
+          ]
+            .filter((group) => group.items.length)
+            .map((group) => (
+              <div className="ks-nav-group" key={group.group}>
+                <span className="ks-nav-label">{group.group}</span>
+                {group.items.map((item) => {
+                  const target = item as {
+                    label: string;
+                    icon: string;
+                    page?: string;
+                    section?: string;
+                  };
+                  const active = target.page
+                    ? page === target.page
+                    : page === "operations" &&
+                      operationSection === target.section;
+                  return (
+                    <button
+                      key={target.label}
+                      type="button"
+                      className={active ? "ks-nav-active" : ""}
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => {
+                        if (target.section)
+                          openOperation(target.section as OperationSection);
+                        else setPage(target.page as Page);
+                        setNewBooking(false);
+                        setSelectedId("");
+                        setSearch("");
+                      }}
+                    >
+                      <Icon name={target.icon as IconName} size={17} />
+                      {target.label}
+                      {target.page === "tasks" && !!tasks.data?.open_count && (
+                        <span
+                          className="ks-nav-count"
+                          aria-label={tr(
+                            "Open assigned tasks",
+                            "Kazi ulizopewa zinazoendelea",
+                          )}
+                        >
+                          {tasks.data.open_count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
         </nav>
         <div className="ks-sidebar-bottom">
           <div className="ks-service-note">
@@ -617,7 +683,7 @@ function StaffWeb() {
       <div className="ks-main">
         <header className="ks-topbar">
           <div className="ks-mobile-brand">
-            karibu<span>.</span>
+            Karibu Stay<span>.</span>
           </div>
           <div className="ks-global-search">
             <Icon name="search" size={17} />
@@ -700,6 +766,8 @@ function StaffWeb() {
                 rooms: tr("Rooms", "Vyumba"),
                 finance: tr("Folio & payments", "Hesabu na malipo"),
                 operations: tr("Operations", "Uendeshaji"),
+                team: tr("Team & access", "Timu na ufikiaji"),
+                tasks: tr("My tasks", "Kazi zangu"),
               }[page]
             }
           </div>
@@ -809,7 +877,20 @@ function StaffWeb() {
               </button>
             </div>
           )}
-          {page === "today" && (
+          {(page === "tasks" ||
+            (page === "today" && property.role === "maintenance")) && (
+            <TasksWeb
+              data={tasks.data}
+              loading={tasks.isPending}
+              error={tasks.error}
+              locale={locale}
+              onOpen={setWorkOrderId}
+            />
+          )}
+          {page === "team" && canManage && (
+            <TeamWeb base={base} property={property} locale={locale} />
+          )}
+          {page === "today" && property.role !== "maintenance" && (
             <DashboardWeb
               base={base}
               property={property}
@@ -1981,8 +2062,8 @@ function StaffWeb() {
                   <h1>{tr("Folio & payments", "Hesabu na malipo")}</h1>
                   <p>
                     {tr(
-                      "Review open balances and record payments received outside Karibu.",
-                      "Kagua salio na andika malipo yaliyopokelewa nje ya Karibu.",
+                      "Review open balances and record payments received outside Karibu Stay.",
+                      "Kagua salio na andika malipo yaliyopokelewa nje ya Karibu Stay.",
                     )}
                   </p>
                 </div>
@@ -2059,8 +2140,8 @@ function StaffWeb() {
           )}{" "}
           <span>
             {tr(
-              "All times Tanzania (EAT)",
-              "Nyakati zote ni za Tanzania (EAT)",
+              "Hotel time: East Africa Time (UTC+3)",
+              "Saa za hoteli: Afrika Mashariki (UTC+3)",
             )}
           </span>
         </footer>
@@ -2078,8 +2159,21 @@ function StaffWeb() {
         className="ks-mobile-nav"
         aria-label={tr("Main navigation", "Urambazaji mkuu")}
       >
-        {(["today", "reservations", "rooms", "finance", "operations"] as const)
-          .filter((value) => value !== "finance" || canFinance)
+        {(
+          [
+            "today",
+            "reservations",
+            "rooms",
+            "tasks",
+            "team",
+            "operations",
+          ] as const
+        )
+          .filter(
+            (value) => property.role !== "maintenance" || value === "tasks",
+          )
+          .filter((value) => value !== "reservations" || canViewGuests)
+          .filter((value) => value !== "team" || canManage)
           .map((value) => (
             <button
               key={value}
@@ -2098,6 +2192,8 @@ function StaffWeb() {
                   rooms: tr("Rooms", "Vyumba"),
                   finance: tr("Folio", "Hesabu"),
                   operations: tr("More", "Zaidi"),
+                  tasks: tr("My tasks", "Kazi zangu"),
+                  team: tr("Team", "Timu"),
                 }[value]
               }
             </button>

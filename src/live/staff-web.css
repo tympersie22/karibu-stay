@@ -58,6 +58,7 @@
   display: flex;
 }
 .ks-sidebar {
+  overflow-y: auto;
   width: 252px;
   flex: none;
   min-height: 100vh;
@@ -76,10 +77,10 @@
 }
 .ks-wordmark {
   font-family: Georgia, "Times New Roman", serif;
-  font-size: 33px;
+  font-size: 29px;
   line-height: 1;
   font-weight: 700;
-  letter-spacing: -2px;
+  letter-spacing: -1.3px;
 }
 .ks-wordmark span,
 .ks-mobile-brand span {

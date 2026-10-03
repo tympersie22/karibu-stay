@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import http from "node:http";
 import { readFile } from "node:fs/promises";
+import { productPage } from "./product.js";
 
 const api = process.env.API_URL?.replace(/\/$/, "");
 const slug = process.env.PUBLIC_SITE_SLUG;
@@ -12,9 +13,20 @@ if (!api || !slug || !origin || !/^https?:\/\//.test(origin) || !bookingToken)
   );
 const css = await readFile(new URL("../public/site.css", import.meta.url));
 const script = await readFile(new URL("../public/site.js", import.meta.url));
+const productCss = await readFile(
+  new URL("../public/product.css", import.meta.url),
+);
+const productScript = await readFile(
+  new URL("../public/product.js", import.meta.url),
+);
+const staffUrl =
+  process.env.STAFF_WEB_URL?.replace(/\/$/, "") ||
+  "https://karibu-stay-production-5151.up.railway.app";
 const assetVersion = createHash("sha256")
   .update(css)
   .update(script)
+  .update(productCss)
+  .update(productScript)
   .digest("hex")
   .slice(0, 12);
 const safe = (value) =>
@@ -92,7 +104,7 @@ const html = (site, locale) => {
         ${site.booking_enabled ? "" : `<p class="closed">${sw ? "Maombi ya nafasi kwa mtandao bado hayajafunguliwa." : "Online booking requests are not open yet."}</p>`}</section>
       <section class="contact" id="contact"><span class="eyebrow">${sw ? "TUWASILIANE" : "GET IN TOUCH"}</span><h2>${sw ? "Tunasubiri kukukaribisha." : "We look forward to welcoming you."}</h2>
         <a href="mailto:${safe(site.contact_email)}">${safe(site.contact_email)} <span aria-hidden="true">↗</span></a></section></main>
-      <footer><span>${safe(site.name)} · ${site.jurisdiction === "zanzibar" ? "Zanzibar" : "Tanzania Mainland"}</span><span>© ${new Date().getUTCFullYear()} ${safe(site.name)}</span></footer>
+      <footer><span>${safe(site.name)} · ${site.jurisdiction === "zanzibar" ? "Zanzibar" : "Tanzania Mainland"}</span><a href="/karibu/${locale}">${sw ? "Inaendeshwa na" : "Powered by"} Karibu Stay</a><span>© ${new Date().getUTCFullYear()} ${safe(site.name)}</span></footer>
     </body></html>`;
 };
 const counters = new Map();
@@ -109,6 +121,34 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
     if (req.method === "GET" && url.pathname === "/health")
       return send(res, 200, "ok", "text/plain");
+    if (req.method === "GET" && url.pathname === "/") {
+      res.writeHead(302, { location: "/karibu/en" });
+      return res.end();
+    }
+    if (
+      req.method === "GET" &&
+      ["/karibu/en", "/karibu/sw"].includes(url.pathname)
+    )
+      return send(
+        res,
+        200,
+        productPage({
+          locale: url.pathname.split("/")[2],
+          origin,
+          staffUrl,
+          version: assetVersion,
+        }),
+        "text/html; charset=utf-8",
+        { "cache-control": "public, max-age=60" },
+      );
+    if (req.method === "GET" && url.pathname === "/product.css")
+      return send(res, 200, productCss, "text/css; charset=utf-8", {
+        "cache-control": "public, max-age=86400",
+      });
+    if (req.method === "GET" && url.pathname === "/product.js")
+      return send(res, 200, productScript, "text/javascript; charset=utf-8", {
+        "cache-control": "public, max-age=86400",
+      });
     if (req.method === "GET" && url.pathname === "/site.css")
       return send(res, 200, css, "text/css; charset=utf-8", {
         "cache-control": "public, max-age=86400",
@@ -118,33 +158,25 @@ const server = http.createServer(async (req, res) => {
         "cache-control": "public, max-age=86400",
       });
     const site = await getSite();
-    if (!site)
-      return send(res, 404, "Site not published", "text/plain; charset=utf-8", {
-        "x-robots-tag": "noindex",
-      });
-    if (site.is_reference) res.setHeader("x-robots-tag", "noindex, nofollow");
     if (req.method === "GET" && url.pathname === "/robots.txt")
       return send(
         res,
         200,
-        site.is_reference
-          ? "User-agent: *\nDisallow: /\n"
-          : `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`,
+        `User-agent: *\nAllow: /karibu/\n${!site || site.is_reference ? "Disallow: /en\nDisallow: /sw\n" : "Allow: /\n"}Disallow: /api/\nSitemap: ${origin}/sitemap.xml\n`,
         "text/plain; charset=utf-8",
       );
     if (req.method === "GET" && url.pathname === "/sitemap.xml")
       return send(
         res,
         200,
-        site.is_reference
-          ? '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>'
-          : `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${safe(origin)}/en</loc></url><url><loc>${safe(origin)}/sw</loc></url></urlset>`,
+        `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${["/karibu/en", "/karibu/sw", ...(!site || site.is_reference ? [] : ["/en", "/sw"])].map((path) => `<url><loc>${safe(origin)}${path}</loc></url>`).join("")}</urlset>`,
         "application/xml; charset=utf-8",
       );
-    if (url.pathname === "/") {
-      res.writeHead(302, { location: "/en" });
-      return res.end();
-    }
+    if (!site)
+      return send(res, 404, "Site not published", "text/plain; charset=utf-8", {
+        "x-robots-tag": "noindex",
+      });
+    if (site.is_reference) res.setHeader("x-robots-tag", "noindex, nofollow");
     if (req.method === "GET" && ["/en", "/sw"].includes(url.pathname))
       return send(
         res,

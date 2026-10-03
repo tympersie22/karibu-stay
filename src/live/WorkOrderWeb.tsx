@@ -40,6 +40,7 @@ export function WorkOrderWeb({
     queryFn: () =>
       api<{
         ticket: WorkTicket;
+        can_update: boolean;
         events: {
           id: string;
           action: string;
@@ -52,6 +53,7 @@ export function WorkOrderWeb({
     queryKey: ["workspace", property.id, 14],
     queryFn: () =>
       api<{ workspace: Workspace }>(getToken, `${base}/workspace?days=14`),
+    enabled: ["owner", "manager"].includes(property.role),
   });
   const action = useMutation({
     mutationFn: (body: Record<string, unknown>) =>
@@ -65,6 +67,7 @@ export function WorkOrderWeb({
         "workspace",
         "ops-maintenance",
         "web-rooms",
+        "my-tasks",
       ])
         void qc.invalidateQueries({ queryKey: [key, property.id] });
       setStep("detail");
@@ -76,6 +79,7 @@ export function WorkOrderWeb({
   });
   const ticket = details.data?.ticket;
   const canManage = ["owner", "manager"].includes(property.role);
+  const canWork = details.data?.can_update ?? canManage;
   const team = overview.data?.workspace.team ?? [];
   const selected = team.find((v) => v.id === person);
   const run = (body: Record<string, unknown>) => {
@@ -260,7 +264,7 @@ export function WorkOrderWeb({
                             type="checkbox"
                             checked={item.done}
                             disabled={
-                              !canManage ||
+                              !canWork ||
                               action.isPending ||
                               ticket.status === "resolved"
                             }
@@ -279,7 +283,7 @@ export function WorkOrderWeb({
                         </label>
                       ))}
                     </div>
-                    {ticket.status !== "resolved" && canManage && (
+                    {ticket.status !== "resolved" && canWork && (
                       <button
                         className="ks-quiet-action"
                         disabled={
@@ -329,7 +333,7 @@ export function WorkOrderWeb({
                         </div>
                       ))}
                     </div>
-                    {canManage && (
+                    {canWork && (
                       <form
                         className="ks-work-note"
                         onSubmit={(e) => {
@@ -459,7 +463,7 @@ export function WorkOrderWeb({
                               "Fuata orodha ya kazi. Matengenezo yakikamilika, chumba hurudi kwa ukaguzi.",
                             )}
                       </p>
-                      {canManage && ticket.status === "in_progress" && (
+                      {canWork && ticket.status === "in_progress" && (
                         <button
                           className="ks-quiet-action"
                           onClick={() => setStep("request")}
@@ -545,7 +549,12 @@ export function WorkOrderWeb({
                       </span>
                       <span>
                         <strong>{member.name}</strong>
-                        <small>{member.specialty}</small>
+                        <small>
+                          {member.specialty} ·{" "}
+                          {member.has_login
+                            ? t("Login linked", "Akaunti imeunganishwa")
+                            : t("Invite needed", "Anahitaji mwaliko")}
+                        </small>
                       </span>
                       <span className="ks-assignee-load">
                         <small>
@@ -564,8 +573,8 @@ export function WorkOrderWeb({
                   ))}
                   <p className="ks-hint">
                     {t(
-                      "Assignment is saved in Karibu. External messages are not sent.",
-                      "Makabidhiano yanahifadhiwa Karibu. Hakuna ujumbe wa nje unaotumwa.",
+                      "Assignments appear in My tasks after the teammate’s verified account is linked through Team & access. Automatic assignment emails are not enabled.",
+                      "Kazi huonekana kwenye Kazi zangu baada ya akaunti kuunganishwa kupitia Timu na ufikiaji. Barua za kazi bado hazijawashwa.",
                     )}
                   </p>
                 </section>

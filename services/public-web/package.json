@@ -3,6 +3,12 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "engines": { "node": ">=22 <23" },
-  "scripts": { "start": "node src/server.js", "check": "node --check src/server.js && node --check public/site.js", "test": "node --test test/site.test.js" }
+  "engines": {
+    "node": ">=22 <23"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "check": "node --check src/server.js && node --check src/product.js && node --check public/product.js && node --check public/site.js",
+    "test": "node --test test/site.test.js"
+  }
 }

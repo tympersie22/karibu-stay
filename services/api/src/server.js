@@ -1,8 +1,9 @@
 import http from "node:http";
 import { Pool } from "pg";
-import { verifyToken } from "@clerk/backend";
+import { verifyToken, createClerkClient } from "@clerk/backend";
 import { createHotelOperations } from "./hotel-operations.js";
 import { createWorkspace } from "./workspace.js";
+import { createStaffAccess } from "./staff-access.js";
 
 if (
   !process.env.DATABASE_URL ||
@@ -23,7 +24,14 @@ const origins = new Set(
     .filter(Boolean),
 );
 const permissions = {
-  read: ["owner", "manager", "front_desk", "housekeeping", "finance"],
+  read: [
+    "owner",
+    "manager",
+    "front_desk",
+    "housekeeping",
+    "finance",
+    "maintenance",
+  ],
   reservations: ["owner", "manager", "front_desk", "finance"],
   manage: ["owner", "manager"],
   desk: ["owner", "manager", "front_desk"],
@@ -128,7 +136,9 @@ async function access(db, propertyId, subject, capability) {
   const result = await db.query(
     `SELECT p.id, p.name, p.jurisdiction, p.time_zone, p.is_reference, m.role
     FROM properties p JOIN staff_memberships m ON m.organization_id = p.organization_id
-    WHERE p.id = $1 AND m.identity_subject = $2 AND m.revoked_at IS NULL`,
+    WHERE p.id = $1 AND m.identity_subject = $2 AND m.revoked_at IS NULL
+    AND (m.property_id IS NULL OR m.property_id=p.id)
+    ORDER BY (m.role='owner') DESC,(m.role='manager') DESC`,
     [propertyId, subject],
   );
   const property = result.rows[0];
@@ -197,6 +207,22 @@ const workspace = createWorkspace({
   ApiError,
   audit,
 });
+const staff = createStaffAccess({
+  pool,
+  tx,
+  access,
+  send,
+  json,
+  id,
+  text,
+  assert,
+  ApiError,
+  audit,
+  clerk: process.env.CLERK_SECRET_KEY
+    ? createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY })
+    : null,
+  loginUrl: process.env.STAFF_WEB_URL?.replace(/\/$/, ""),
+});
 async function handle(req, res) {
   const origin = req.headers.origin;
   if (origin) {
@@ -229,10 +255,12 @@ async function handle(req, res) {
   }
   const subject = await actor(req);
   if (req.method === "GET" && url.pathname === "/v1/me") {
+    await staff.claim(subject);
     const result = await pool.query(
-      `SELECT p.id, p.name, p.jurisdiction, p.default_locale, p.is_reference, p.reference_seeded_at, m.role
+      `SELECT DISTINCT ON(p.id) p.id, p.name, p.jurisdiction, p.default_locale, p.is_reference, p.reference_seeded_at, m.role
       FROM staff_memberships m JOIN properties p ON p.organization_id = m.organization_id
-      WHERE m.identity_subject = $1 AND m.revoked_at IS NULL ORDER BY p.name`,
+      WHERE m.identity_subject = $1 AND m.revoked_at IS NULL AND (m.property_id IS NULL OR m.property_id=p.id)
+      ORDER BY p.id,(m.role='owner') DESC,(m.role='manager') DESC`,
       [subject],
     );
     return send(res, 200, {
@@ -250,6 +278,11 @@ async function handle(req, res) {
     throw new ApiError(404, "not_found");
   const propertyId = id(parts[2]),
     resource = parts[3];
+  if ((await staff.handle(req, res, parts, propertyId, subject)) !== false)
+    return;
+  const scope = await access(pool, propertyId, subject, "read");
+  if (scope.role === "maintenance" && resource !== "work-orders")
+    throw new ApiError(403, "forbidden");
   if ((await workspace(req, res, url, parts, propertyId, subject)) !== false)
     return;
   const operation = await hotel.handleStaff(

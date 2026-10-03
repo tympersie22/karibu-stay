@@ -26,7 +26,7 @@ try {
     [organization.id, propertyName.trim(), jurisdiction])).rows[0];
   if (property.jurisdiction !== jurisdiction) throw new Error("Existing property has a different jurisdiction");
   await db.query(`INSERT INTO staff_memberships (organization_id, identity_subject, role)
-    VALUES ($1,$2,'owner') ON CONFLICT (organization_id, identity_subject) DO UPDATE
+    VALUES ($1,$2,'owner') ON CONFLICT (organization_id, identity_subject) WHERE property_id IS NULL DO UPDATE
     SET role = 'owner', revoked_at = NULL`, [organization.id, ownerSubject]);
   await db.query("COMMIT");
   console.log(JSON.stringify({ organization_id: organization.id, property_id: property.id, property_name: property.name }));

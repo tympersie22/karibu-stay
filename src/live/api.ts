@@ -5,7 +5,7 @@ export type Property = {
   name: string;
   jurisdiction: "mainland" | "zanzibar";
   default_locale: "en" | "sw";
-  role: "owner" | "manager" | "front_desk" | "housekeeping" | "finance";
+  role: "owner" | "manager" | "front_desk" | "housekeeping" | "finance" | "maintenance";
   is_reference?: boolean;
   reference_seeded_at?: string | null;
   reference_setup_allowed?: boolean;

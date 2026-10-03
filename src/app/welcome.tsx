@@ -23,7 +23,7 @@ export default function Welcome() {
         }}
       >
         <Txt size={25} weight="700" style={{ letterSpacing: -1 }}>
-          karibu.
+          Karibu Stay.
         </Txt>
         <Pressable
           onPress={() =>
@@ -70,8 +70,8 @@ export default function Welcome() {
         />
         <Txt size={12} muted style={{ textAlign: "center" }}>
           {t(
-            "Made for Tanzania. Mainland & Zanzibar.",
-            "Kwa ajili ya Tanzania. Bara na Zanzibar.",
+            "Thoughtfully made for hospitality.",
+            "Imeundwa kwa ukarimu na umakini.",
           )}
         </Txt>
         <Demo />

@@ -27,7 +27,7 @@ export default function RootLayout() {
         }}
       >
         <Text style={{ color: c.ink, fontSize: 32, fontWeight: "700", marginBottom: 24 }}>
-          karibu.
+          Karibu Stay.
         </Text>
         <View style={{ flexDirection: "row", gap: 8, marginBottom: 32 }}>
           {(["en", "sw"] as const).map((choice) => (

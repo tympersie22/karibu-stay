@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { Pool } from "pg";
 import { seedReferenceHotel } from "../src/reference-hotel.js";
+import { createStaffAccess } from "../src/staff-access.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl || !/karibu_ops_test_/.test(databaseUrl)) {
@@ -124,6 +125,171 @@ after(async () => {
     await new Promise((resolve) => server.once("exit", resolve));
   }
   await db.end();
+});
+
+test("verified email links only the invited hotel and assignee can work without management access", async () => {
+  const org = (
+    await db.query(
+      "INSERT INTO organizations(name) VALUES('Invitation isolation') RETURNING id",
+    )
+  ).rows[0].id;
+  const hotel = (
+    await db.query(
+      "INSERT INTO properties(organization_id,name,jurisdiction) VALUES($1,'Invited hotel','zanzibar') RETURNING id",
+      [org],
+    )
+  ).rows[0].id;
+  const sibling = (
+    await db.query(
+      "INSERT INTO properties(organization_id,name,jurisdiction) VALUES($1,'Sibling hotel','zanzibar') RETURNING id",
+      [org],
+    )
+  ).rows[0].id;
+  const member = (
+    await db.query(
+      "INSERT INTO property_team(property_id,name,role) VALUES($1,'Invited technician','Maintenance') RETURNING id",
+      [hotel],
+    )
+  ).rows[0].id;
+  await db.query(
+    "INSERT INTO staff_invitations(property_id,team_member_id,email,access_role,invited_by) VALUES($1,$2,'tech@example.org','maintenance','owner_test')",
+    [hotel, member],
+  );
+  const claimAccess = createStaffAccess({
+    pool: db,
+    tx: async (work) => {
+      const client = await db.connect();
+      try {
+        await client.query("BEGIN");
+        const value = await work(client);
+        await client.query("COMMIT");
+        return value;
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+    clerk: {
+      users: {
+        getUser: async (subject) => ({
+          emailAddresses: [
+            {
+              emailAddress: "tech@example.org",
+              verification: {
+                status: subject === "verified_tech" ? "verified" : "unverified",
+              },
+            },
+          ],
+        }),
+      },
+    },
+    audit: async () => {},
+    ApiError: Error,
+  });
+  await claimAccess.claim("unverified_tech");
+  assert.equal(
+    (await request("/v1/me", "unverified_tech")).body.properties.length,
+    0,
+  );
+  await claimAccess.claim("verified_tech");
+  await claimAccess.claim("verified_tech");
+  assert.deepEqual(
+    (await request("/v1/me", "verified_tech")).body.properties.map((v) => v.id),
+    [hotel],
+  );
+  assert.equal(
+    (await request(`/v1/properties/${sibling}/tasks`, "verified_tech")).status,
+    404,
+  );
+  await db.query(
+    "INSERT INTO staff_memberships(organization_id,identity_subject,role) VALUES($1,'invitation_owner','owner')",
+    [org],
+  );
+  const room = (
+    await db.query(
+      "INSERT INTO rooms(property_id,number,room_type,nightly_rate_tzs) VALUES($1,'901','Suite',150000) RETURNING id",
+      [hotel],
+    )
+  ).rows[0].id;
+  const own = (
+    await db.query(
+      "INSERT INTO maintenance_tickets(property_id,room_id,title,status,assigned_to,checklist) VALUES($1,$2,'Assigned repair','in_progress',$3,'[{\"label\":\"Complete repair\",\"done\":false}]') RETURNING id",
+      [hotel, room, member],
+    )
+  ).rows[0].id;
+  const other = (
+    await db.query(
+      "INSERT INTO maintenance_tickets(property_id,room_id,title) VALUES($1,$2,'Unassigned repair') RETURNING id",
+      [hotel, room],
+    )
+  ).rows[0].id;
+  const root = `/v1/properties/${hotel}`;
+  const tasks = await request(root + "/tasks", "verified_tech");
+  assert.equal(tasks.body.open_count, 1);
+  assert.deepEqual(
+    tasks.body.tasks.map((v) => v.id),
+    [own],
+  );
+  assert.equal(
+    (await request(root + `/work-orders/${own}`, "verified_tech")).body
+      .can_update,
+    true,
+  );
+  assert.equal(
+    (await request(root + `/work-orders/${other}`, "verified_tech")).status,
+    404,
+  );
+  for (const resource of ["reservations", "workspace", "maintenance", "team"])
+    assert.equal(
+      (await request(root + "/" + resource, "verified_tech")).status,
+      403,
+    );
+  for (const action of ["assign", "approve_extra", "decline_extra"])
+    assert.equal(
+      (
+        await request(root + `/work-orders/${own}`, "verified_tech", "PATCH", {
+          action,
+        })
+      ).status,
+      403,
+    );
+  assert.equal(
+    (
+      await request(root + `/work-orders/${other}`, "verified_tech", "PATCH", {
+        action: "note",
+        note: "Wrong assignee attempt",
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await request(root + `/work-orders/${own}`, "verified_tech", "PATCH", {
+        action: "checklist",
+        checklist: [{ label: "Complete repair", done: true }],
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await request(root + `/work-orders/${own}`, "verified_tech", "PATCH", {
+        action: "resolve",
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await request(root + "/tasks", "verified_tech")).body.open_count,
+    0,
+  );
+  assert.equal(
+    (await request(root + "/team", "invitation_owner")).body.team[0]
+      .access_status,
+    "active",
+  );
 });
 
 test("deny unauthenticated, unassigned, and wrong-property staff", async () => {
