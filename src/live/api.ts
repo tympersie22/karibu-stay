@@ -5,7 +5,13 @@ export type Property = {
   name: string;
   jurisdiction: "mainland" | "zanzibar";
   default_locale: "en" | "sw";
-  role: "owner" | "manager" | "front_desk" | "housekeeping" | "finance" | "maintenance";
+  role:
+    | "owner"
+    | "manager"
+    | "front_desk"
+    | "housekeeping"
+    | "finance"
+    | "maintenance";
   is_reference?: boolean;
   reference_seeded_at?: string | null;
   reference_setup_allowed?: boolean;
@@ -41,6 +47,10 @@ export type FolioEntry = {
   payment_method: string | null;
   external_reference: string | null;
   created_at: string;
+  settlement_currency?: "TZS" | "USD" | "GBP";
+  original_amount?: string;
+  tzs_per_unit?: string;
+  remaining_refundable_amount?: string | null;
 };
 
 export function propertyPath(propertyId: string) {
@@ -142,6 +152,26 @@ function translateError(code: string, sw: boolean) {
     invalid_status: [
       "The reservation has changed. Refresh and try again.",
       "Hali ya nafasi imebadilika. Sasisha kisha ujaribu tena.",
+    ],
+    invalid_exchange_rate: [
+      "Enter a positive exchange rate with at most six decimal places.",
+      "Weka kiwango chanya cha ubadilishaji chenye desimali zisizozidi sita.",
+    ],
+    invalid_amount: [
+      "Enter a valid amount: whole TZS or at most two decimal places for USD/GBP.",
+      "Weka kiasi sahihi: TZS nzima au desimali zisizozidi mbili kwa USD/GBP.",
+    ],
+    refund_currency_mismatch: [
+      "Refunds must use the original payment's currency.",
+      "Marejesho lazima yatumie sarafu ya malipo ya awali.",
+    ],
+    refund_rate_mismatch: [
+      "Refunds use the exchange rate recorded with the original payment.",
+      "Marejesho hutumia kiwango kilichohifadhiwa kwenye malipo ya awali.",
+    ],
+    request_key_reused: [
+      "This request was already used with different details. Refresh before trying again.",
+      "Ombi hili lilitumika kwa taarifa tofauti. Sasisha kabla ya kujaribu tena.",
     ],
     invalid_payment: [
       "The payment exceeds the outstanding balance.",
