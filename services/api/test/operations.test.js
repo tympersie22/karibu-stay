@@ -1371,3 +1371,474 @@ test("reference hotel seeds once and supports scoped workspace and work-order ap
     201,
   );
 });
+
+async function currencyStay(rate = 250000) {
+  const root = `/v1/properties/${p1}`;
+  const room = await request(root + "/rooms", "owner_test", "POST", {
+    number: `FX-${randomUUID().slice(0, 8)}`,
+    room_type: "Currency verification",
+    nightly_rate_tzs: rate,
+  });
+  assert.equal(room.status, 201);
+  const reservation = await request(
+    root + "/reservations",
+    "desk_test",
+    "POST",
+    {
+      room_id: room.body.room.id,
+      guest_name: "Synthetic currency guest",
+      guest_email: null,
+      arrival: "2031-05-01",
+      departure: "2031-05-02",
+      adults: 1,
+      source: "direct",
+    },
+  );
+  assert.equal(reservation.status, 201);
+  return {
+    root,
+    id: reservation.body.reservation.id,
+    path: root + `/reservations/${reservation.body.reservation.id}`,
+  };
+}
+
+test("mixed-currency payments preserve original amounts, enforce access, and replay exactly", async () => {
+  const stay = await currencyStay(500000);
+  const body = {
+    currency: "USD",
+    amount: "100.25",
+    tzs_per_unit: "2500",
+    method: "bank_transfer",
+    reference: "FX-USD-001",
+  };
+  assert.equal(
+    (await request(stay.path + "/payments", "desk_test", "POST", body)).status,
+    403,
+  );
+  assert.equal(
+    (await request(stay.path + "/payments", "other_test", "POST", body)).status,
+    404,
+  );
+  assert.equal(
+    (
+      await request(stay.path + "/payments", "finance_test", "POST", {
+        ...body,
+        amount: "1.001",
+      })
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await request(stay.path + "/payments", "finance_test", "POST", {
+        ...body,
+        tzs_per_unit: undefined,
+      })
+    ).status,
+    400,
+  );
+  const key = randomUUID();
+  const paid = await request(
+    stay.path + "/payments",
+    "finance_test",
+    "POST",
+    body,
+    key,
+  );
+  assert.equal(paid.status, 201);
+  assert.equal(paid.body.entry.amount_tzs, "-250625");
+  assert.equal(paid.body.entry.original_amount, "-100.25");
+  assert.equal(paid.body.entry.settlement_currency, "USD");
+  assert.equal(paid.body.entry.tzs_per_unit, "2500.000000");
+  const replay = await request(
+    stay.path + "/payments",
+    "finance_test",
+    "POST",
+    body,
+    key,
+  );
+  assert.equal(replay.status, 200);
+  assert.equal(replay.body.entry.id, paid.body.entry.id);
+  assert.equal(
+    (
+      await request(
+        stay.path + "/payments",
+        "finance_test",
+        "POST",
+        { ...body, tzs_per_unit: "2600" },
+        key,
+      )
+    ).body.error,
+    "request_key_reused",
+  );
+  const pounds = await request(
+    stay.path + "/payments",
+    "finance_test",
+    "POST",
+    {
+      currency: "GBP",
+      amount: "50.00",
+      tzs_per_unit: "3200",
+      method: "cash",
+    },
+  );
+  assert.equal(pounds.status, 201);
+  assert.equal(pounds.body.entry.amount_tzs, "-160000");
+  assert.equal(
+    (
+      await request(stay.path + "/payments", "finance_test", "POST", {
+        currency: "USD",
+        amount: "100.00",
+        tzs_per_unit: "2500",
+        method: "cash",
+      })
+    ).body.error,
+    "invalid_payment",
+  );
+  assert.equal(
+    (
+      await request(stay.path + "/payments", "finance_test", "POST", {
+        amount_tzs: 89375,
+        method: "cash",
+      })
+    ).status,
+    201,
+  );
+  const folio = (await request(stay.path + "/folio", "finance_test")).body
+    .entries;
+  assert.equal(
+    folio.reduce((total, entry) => total + Number(entry.amount_tzs), 0),
+    0,
+  );
+  assert.equal(
+    folio.find((entry) => entry.id === paid.body.entry.id)
+      .remaining_refundable_amount,
+    "100.25",
+  );
+  const today = new Date().toISOString().slice(0, 10);
+  const nextDay = new Date(Date.parse(today) + 86400000)
+    .toISOString()
+    .slice(0, 10);
+  const report = (
+    await request(
+      stay.root + `/reports/operations?from=${today}&to=${nextDay}`,
+      "finance_test",
+    )
+  ).body.report;
+  assert.ok(
+    report.payment_currency_totals.some(
+      (row) =>
+        row.settlement_currency === "USD" &&
+        Number(row.original_amount) >= 100.25,
+    ),
+  );
+  assert.ok(
+    report.payment_currency_totals.some(
+      (row) =>
+        row.settlement_currency === "GBP" && Number(row.original_amount) >= 50,
+    ),
+  );
+  const exported = (
+    await request(
+      stay.root + `/reports/fiscal-export?from=${today}&to=${nextDay}`,
+      "finance_test",
+    )
+  ).body.entries;
+  const original = exported.find((entry) => entry.id === paid.body.entry.id);
+  assert.equal(original.original_amount, "-100.25");
+  assert.equal(original.settlement_currency, "USD");
+});
+
+test("foreign partial refunds retain the payment currency and fully reverse rounded TZS", async () => {
+  const stay = await currencyStay();
+  const paid = await request(stay.path + "/payments", "finance_test", "POST", {
+    currency: "USD",
+    amount: "1.01",
+    tzs_per_unit: "2500.5",
+    method: "cash",
+  });
+  const paymentId = paid.body.entry.id;
+  const base = {
+    payment_entry_id: paymentId,
+    currency: "USD",
+    amount: "0.34",
+    reason: "Synthetic partial refund",
+    reference: "FX-R1",
+  };
+  assert.equal(
+    (
+      await request(stay.path + "/refunds", "finance_test", "POST", {
+        ...base,
+        currency: "GBP",
+      })
+    ).body.error,
+    "refund_currency_mismatch",
+  );
+  assert.equal(
+    (
+      await request(stay.path + "/refunds", "finance_test", "POST", {
+        ...base,
+        tzs_per_unit: "3000",
+      })
+    ).body.error,
+    "refund_rate_mismatch",
+  );
+  const key = randomUUID();
+  const first = await request(
+    stay.path + "/refunds",
+    "finance_test",
+    "POST",
+    base,
+    key,
+  );
+  assert.equal(first.status, 201);
+  assert.equal(first.body.entry.amount_tzs, "850");
+  assert.equal(first.body.entry.tzs_per_unit, "2500.500000");
+  const replay = await request(
+    stay.path + "/refunds",
+    "finance_test",
+    "POST",
+    base,
+    key,
+  );
+  assert.equal(replay.status, 200);
+  assert.equal(replay.body.entry.id, first.body.entry.id);
+  const concurrent = await Promise.all([
+    request(stay.path + "/refunds", "finance_test", "POST", {
+      ...base,
+      amount: "0.67",
+      reference: "FX-R2",
+    }),
+    request(stay.path + "/refunds", "finance_test", "POST", {
+      ...base,
+      amount: "0.67",
+      reference: "FX-R3",
+    }),
+  ]);
+  assert.deepEqual(
+    concurrent.map((result) => result.status).sort(),
+    [201, 409],
+  );
+  assert.equal(
+    concurrent.find((result) => result.status === 201).body.entry.amount_tzs,
+    "1676",
+  );
+  const entries = (await request(stay.path + "/folio", "finance_test")).body
+    .entries;
+  assert.equal(
+    entries
+      .filter((entry) => entry.kind === "refund")
+      .reduce((total, entry) => total + Number(entry.amount_tzs), 0),
+    2526,
+  );
+  assert.equal(
+    entries.find((entry) => entry.id === paymentId).remaining_refundable_amount,
+    "0.00",
+  );
+  assert.equal(
+    (
+      await request(stay.path + "/refunds", "finance_test", "POST", {
+        ...base,
+        amount: "0.01",
+      })
+    ).body.error,
+    "refund_exceeds_payment",
+  );
+});
+
+test("invoices snapshot chosen currency, reconcile rounding, and remain unchanged after later payments", async () => {
+  const stay = await currencyStay(10001);
+  assert.equal(
+    (
+      await request(stay.path + "/payments", "finance_test", "POST", {
+        amount_tzs: 5000,
+        method: "cash",
+      })
+    ).status,
+    201,
+  );
+  const body = {
+    kind: "invoice",
+    locale: "en",
+    currency: "GBP",
+    tzs_per_unit: "3200",
+  };
+  assert.equal(
+    (await request(stay.path + "/documents", "desk_test", "POST", body)).status,
+    403,
+  );
+  assert.equal(
+    (await request(stay.path + "/documents", "other_test", "POST", body))
+      .status,
+    404,
+  );
+  assert.equal(
+    (
+      await request(stay.path + "/documents", "finance_test", "POST", {
+        ...body,
+        tzs_per_unit: "0",
+      })
+    ).status,
+    400,
+  );
+  const key = randomUUID();
+  const result = await request(
+    stay.path + "/documents",
+    "finance_test",
+    "POST",
+    body,
+    key,
+  );
+  assert.equal(result.status, 201);
+  const invoice = result.body.document;
+  assert.equal(invoice.snapshot.currency, "GBP");
+  assert.equal(invoice.snapshot.tzs_per_unit, "3200.000000");
+  assert.equal(invoice.snapshot.balance_tzs, "5001");
+  assert.equal(invoice.snapshot.balance_document, "1.56");
+  assert.ok(
+    invoice.snapshot.entries.some(
+      (entry) =>
+        entry.id === "currency-rounding" && entry.amount_document === "-0.01",
+    ),
+  );
+  const printedCents = invoice.snapshot.entries.reduce(
+    (total, entry) => total + Math.round(Number(entry.amount_document) * 100),
+    0,
+  );
+  assert.equal(printedCents, 156);
+  await request(stay.path + "/payments", "finance_test", "POST", {
+    currency: "USD",
+    amount: "0.40",
+    tzs_per_unit: "2500",
+    method: "cash",
+  });
+  const replay = await request(
+    stay.path + "/documents",
+    "finance_test",
+    "POST",
+    body,
+    key,
+  );
+  assert.equal(replay.body.document.id, invoice.id);
+  assert.deepEqual(replay.body.document.snapshot, invoice.snapshot);
+  assert.equal(
+    (
+      await request(
+        stay.path + "/documents",
+        "finance_test",
+        "POST",
+        { ...body, tzs_per_unit: "3300" },
+        key,
+      )
+    ).body.error,
+    "request_key_reused",
+  );
+  for (const currency of ["USD", "TZS"]) {
+    const document = await request(
+      stay.path + "/documents",
+      "finance_test",
+      "POST",
+      {
+        kind: "pro_forma",
+        locale: "sw",
+        currency,
+        ...(currency === "USD" ? { tzs_per_unit: "2500" } : {}),
+      },
+    );
+    assert.equal(document.status, 201);
+    assert.equal(document.body.document.snapshot.currency, currency);
+  }
+  await assert.rejects(
+    db.query("UPDATE commercial_documents SET snapshot='{}' WHERE id=$1", [
+      invoice.id,
+    ]),
+    /append-only/,
+  );
+  const stored = (
+    await request(stay.path + "/documents", "finance_test")
+  ).body.documents.find((document) => document.id === invoice.id);
+  assert.deepEqual(stored.snapshot, invoice.snapshot);
+});
+
+test("reconciliation matches original currency and amount rather than confusing equal TZS values", async () => {
+  const stay = await currencyStay();
+  const reference = `FX-MATCH-${randomUUID().slice(0, 8)}`;
+  const usd = await request(stay.path + "/payments", "finance_test", "POST", {
+    currency: "USD",
+    amount: "2.00",
+    tzs_per_unit: "2500",
+    method: "bank_transfer",
+    reference,
+  });
+  await request(stay.path + "/payments", "finance_test", "POST", {
+    amount_tzs: 5000,
+    method: "bank_transfer",
+    reference,
+  });
+  const refunded = await request(
+    stay.path + "/refunds",
+    "finance_test",
+    "POST",
+    {
+      payment_entry_id: usd.body.entry.id,
+      currency: "USD",
+      amount: "1.00",
+      reason: "Synthetic reconciliation refund",
+      reference: reference + "-R",
+    },
+  );
+  assert.equal(refunded.status, 201);
+  const batch = await request(
+    stay.root + "/reconciliation",
+    "finance_test",
+    "POST",
+    {
+      provider: "FX statement",
+      lines: [
+        {
+          reference,
+          method: "bank_transfer",
+          currency: "USD",
+          amount: "2.00",
+          tzs_per_unit: "2500",
+        },
+        {
+          reference: reference + "-R",
+          method: "bank_transfer",
+          currency: "USD",
+          amount: "-1.00",
+          tzs_per_unit: "2600",
+        },
+        {
+          reference,
+          method: "bank_transfer",
+          currency: "GBP",
+          amount: "2.00",
+          tzs_per_unit: "3200",
+        },
+      ],
+    },
+  );
+  assert.equal(batch.status, 201);
+  const lines = (
+    await request(
+      stay.root + `/reconciliation/${batch.body.batch.id}`,
+      "finance_test",
+    )
+  ).body.lines;
+  assert.equal(lines.filter((line) => line.result === "matched").length, 2);
+  assert.equal(
+    lines.find((line) => line.matched_entry_id === usd.body.entry.id)
+      .settlement_currency,
+    "USD",
+  );
+  assert.equal(
+    lines.find((line) => line.matched_entry_id === refunded.body.entry.id)
+      .amount_tzs,
+    "-2500",
+  );
+  assert.equal(
+    lines.find((line) => line.settlement_currency === "GBP").result,
+    "unmatched",
+  );
+});

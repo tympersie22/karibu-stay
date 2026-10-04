@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDisplayMoney } from "./DisplayCurrency";
 import { useAuth } from "@clerk/expo";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Property } from "./api";
@@ -21,8 +22,7 @@ export function WorkOrderWeb({
   const { getToken } = useAuth();
   const qc = useQueryClient();
   const t = (en: string, sw: string) => (locale === "sw" ? sw : en);
-  const money = (value: number | string) =>
-    `TZS ${Number(value).toLocaleString(locale === "sw" ? "sw-TZ" : "en-TZ")}`;
+  const money = useDisplayMoney(locale);
   const [step, setStep] = useState<
     "detail" | "assign" | "confirm" | "extra" | "request"
   >("detail");

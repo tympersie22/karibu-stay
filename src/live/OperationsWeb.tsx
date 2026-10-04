@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useDisplayMoney } from "./DisplayCurrency";
+import { formatCurrencyAmount, type DisplayCurrency } from "./currency";
 import { useAuth } from "@clerk/expo";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Property, type Room } from "./api";
@@ -44,6 +46,8 @@ type ReconciliationLine = {
   external_reference: string;
   payment_method: string;
   amount_tzs: string;
+  settlement_currency?: DisplayCurrency;
+  original_amount?: string;
   result: "matched" | "unmatched" | "ambiguous" | "already_matched";
 };
 type Site = {
@@ -64,6 +68,11 @@ type Report = {
   room_capacity_nights: number;
   booked_room_revenue_tzs: number;
   payment_totals: { kind: string; total_tzs: string }[];
+  payment_currency_totals?: {
+    kind: string;
+    settlement_currency: DisplayCurrency;
+    original_amount: string;
+  }[];
   arrivals_by_source: { source: string; count: number }[];
   open_balance_tzs: string;
   basis: string;
@@ -104,8 +113,7 @@ export function OperationsWeb({
   const { getToken } = useAuth();
   const qc = useQueryClient();
   const t = (en: string, sw: string) => (locale === "sw" ? sw : en);
-  const money = (value: string | number) =>
-    `TZS ${new Intl.NumberFormat(locale === "sw" ? "sw-TZ" : "en-TZ").format(Number(value))}`;
+  const money = useDisplayMoney(locale);
   const canManage = ["owner", "manager"].includes(property.role);
   const canFinance = ["owner", "manager", "finance"].includes(property.role);
   const canDesk = ["owner", "manager", "front_desk"].includes(property.role);
@@ -388,7 +396,13 @@ export function OperationsWeb({
         const lines = parsed.map((row) => ({
           reference: row.reference,
           method: row.method,
-          amount_tzs: Number(row.amount_tzs),
+          ...(row.currency && row.currency !== "TZS"
+            ? {
+                currency: row.currency,
+                amount: row.amount,
+                tzs_per_unit: row.tzs_per_unit,
+              }
+            : { amount_tzs: Number(row.amount_tzs ?? row.amount) }),
         }));
         run(
           `${base}/reconciliation`,
@@ -455,6 +469,9 @@ export function OperationsWeb({
           "created_at",
           "kind",
           "amount_tzs",
+          "settlement_currency",
+          "original_amount",
+          "tzs_per_unit",
           "payment_method",
           "external_reference",
           "description",
@@ -1119,11 +1136,15 @@ export function OperationsWeb({
             <h2>{t("Match a settlement", "Linganisha taarifa ya malipo")}</h2>
             <p className="ks-hint">
               {t(
-                "Positive amounts match received payments; negative amounts match refunds. Only exact reference, method, and amount matches are accepted.",
-                "Kiasi chanya kinalingana na malipo; hasi kinalingana na marejesho. Rejea, njia na kiasi lazima vilingane kabisa.",
+                "Positive amounts match received payments; negative amounts match refunds. Currency, reference, method and original amount must match. A matched line keeps the payment's booked TZS equivalent.",
+                "Kiasi chanya kinalingana na malipo; hasi na marejesho. Sarafu, rejea, njia na kiasi cha awali lazima vilingane. Mstari unaofanana huhifadhi TZS iliyoandikwa kwenye malipo.",
               )}
             </p>
-            <div className="ks-code-hint">reference,method,amount_tzs</div>
+            <div className="ks-code-hint">
+              TZS: reference,method,amount_tzs
+              <br />
+              USD/GBP: reference,method,currency,amount,tzs_per_unit
+            </div>
             <div className="ks-form">
               <label>
                 {t("Provider / statement", "Mtoa huduma / taarifa")}
@@ -1204,7 +1225,18 @@ export function OperationsWeb({
                       <div>
                         <strong>{line.external_reference}</strong>
                         <small>
-                          {line.payment_method} · {money(line.amount_tzs)}
+                          {line.payment_method} ·{" "}
+                          {line.settlement_currency ?? "TZS"}{" "}
+                          {formatCurrencyAmount(
+                            line.original_amount ?? line.amount_tzs,
+                            line.settlement_currency ?? "TZS",
+                            locale,
+                          )}
+                          {" · "}
+                          {t("Booked", "Imeandikwa")} TZS{" "}
+                          {Number(line.amount_tzs).toLocaleString(
+                            locale === "sw" ? "sw-TZ" : "en-TZ",
+                          )}
                         </small>
                       </div>
                       <span className={`ks-match ks-match-${line.result}`}>
@@ -1319,13 +1351,43 @@ export function OperationsWeb({
                 <small>{money(row.total_tzs)}</small>
               </div>
             ))}
+            {!!report.data?.report.payment_currency_totals?.length && (
+              <>
+                <h3>
+                  {t(
+                    "Original payment currencies",
+                    "Sarafu za awali za malipo",
+                  )}
+                </h3>
+                {report.data.report.payment_currency_totals.map((row) => (
+                  <div
+                    className="ks-ops-item"
+                    key={`${row.kind}-${row.settlement_currency}`}
+                  >
+                    <strong>
+                      {row.kind === "payment"
+                        ? t("Received", "Imepokelewa")
+                        : t("Refunded", "Imerejeshwa")}{" "}
+                      · {row.settlement_currency}
+                    </strong>
+                    <small>
+                      {formatCurrencyAmount(
+                        row.original_amount,
+                        row.settlement_currency,
+                        locale,
+                      )}
+                    </small>
+                  </div>
+                ))}
+              </>
+            )}
             <button
               className="ks-button"
               type="button"
               disabled={reportFrom >= reportTo}
               onClick={() => void exportFiscal()}
             >
-              {t("Download accounting CSV", "Pakua CSV ya uhasibu")}
+              {t("Download accounting CSV (TZS)", "Pakua CSV ya uhasibu (TZS)")}
             </button>
             <p className="ks-hint">
               {t(

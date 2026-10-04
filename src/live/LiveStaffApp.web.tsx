@@ -23,6 +23,20 @@ import { DashboardWeb, type OperationSection } from "./DashboardWeb";
 import { WorkOrderWeb } from "./WorkOrderWeb";
 import { TasksWeb, TeamWeb, type Tasks } from "./TeamWeb";
 import { WorkspaceIcon as Icon, type IconName } from "./WorkspaceIcon";
+import {
+  CurrencyControl,
+  DisplayCurrencyProvider,
+  useDisplayMoney,
+  useCurrencyPreferences,
+} from "./DisplayCurrency";
+import {
+  formatTzs,
+  formatCurrencyAmount,
+  settlementPreview,
+  validRateInput,
+  type DisplayCurrency,
+} from "./currency";
+import { RecordCurrencyFields } from "./RecordCurrencyFields";
 import { useWorkspaceNavigation } from "./useWorkspaceNavigation";
 import "./staff-web.css";
 import "./workspace.css";
@@ -96,27 +110,32 @@ export function LiveStaffRoot() {
 function StaffSession() {
   const { userId } = useAuth();
   return (
-    <Navigator key={userId ?? "signed-out"} initialRouteName="index">
-      <Navigator.Screen name="index" />
-      <Navigator.Screen name="workspace" />
-      <Stack.Protected guard={false}>
-        {[
-          "(tabs)",
-          "welcome",
-          "stay/[id]",
-          "room/[id]",
-          "flows",
-          "property",
-          "plans",
-          "website",
-          "insights",
-        ].map((name) => (
-          <Navigator.Screen key={name} name={name} />
-        ))}
-      </Stack.Protected>
-      <Slot />
-      <StaffWeb />
-    </Navigator>
+    <DisplayCurrencyProvider
+      key={userId ?? "signed-out"}
+      userKey={userId ?? "signed-out"}
+    >
+      <Navigator initialRouteName="index">
+        <Navigator.Screen name="index" />
+        <Navigator.Screen name="workspace" />
+        <Stack.Protected guard={false}>
+          {[
+            "(tabs)",
+            "welcome",
+            "stay/[id]",
+            "room/[id]",
+            "flows",
+            "property",
+            "plans",
+            "website",
+            "insights",
+          ].map((name) => (
+            <Navigator.Screen key={name} name={name} />
+          ))}
+        </Stack.Protected>
+        <Slot />
+        <StaffWeb />
+      </Navigator>
+    </DisplayCurrencyProvider>
   );
 }
 
@@ -148,8 +167,13 @@ function StaffWeb() {
   const { signOut } = useClerk();
   const qc = useQueryClient();
   const tr = (en: string, sw: string) => (locale === "sw" ? sw : en);
-  const money = (value: string | number) =>
-    `TZS ${new Intl.NumberFormat(locale === "sw" ? "sw-TZ" : "en-TZ").format(Number(value))}`;
+  const money = useDisplayMoney(locale);
+  const ledgerMoney = (value: string | number) => formatTzs(value, locale);
+  const currencyPreferences = useCurrencyPreferences();
+  const defaultRate = (currency: DisplayCurrency) =>
+    currency === "TZS"
+      ? "1"
+      : (currencyPreferences.rates[currency]?.tzsPerUnit.toFixed(6) ?? "");
   const date = (value: string) =>
     new Intl.DateTimeFormat(locale === "sw" ? "sw-TZ" : "en-TZ", {
       day: "numeric",
@@ -181,7 +205,20 @@ function StaffWeb() {
   const [editRoomNumber, setEditRoomNumber] = useState("");
   const [editRoomType, setEditRoomType] = useState("");
   const [editRoomRate, setEditRoomRate] = useState("");
+  const [paymentCurrency, setPaymentCurrency] =
+    useState<DisplayCurrency>("TZS");
+  const [paymentRate, setPaymentRate] = useState("");
+  const [documentCurrency, setDocumentCurrency] =
+    useState<DisplayCurrency>("TZS");
+  const [documentRate, setDocumentRate] = useState("");
   const [paymentAmount, setPaymentAmount] = useState("");
+  const paymentTzs = settlementPreview(
+    paymentAmount,
+    paymentCurrency,
+    paymentRate,
+  );
+  const documentRateValid =
+    documentCurrency === "TZS" || validRateInput(documentRate);
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [paymentReference, setPaymentReference] = useState("");
   const [refundPaymentId, setRefundPaymentId] = useState("");
@@ -190,15 +227,22 @@ function StaffWeb() {
   const [refundReference, setRefundReference] = useState("");
   const bookingAttempt = useRef<{ body: string; key: string } | null>(null);
   const paymentAttempt = useRef<{ body: string; key: string } | null>(null);
+  const refundAttempt = useRef<{ body: string; key: string } | null>(null);
+  const documentAttempt = useRef<{ body: string; key: string } | null>(null);
   const me = useQuery({
     queryKey: ["web-me", userId],
-    queryFn: () => api<{ properties: Property[] }>(getToken, "/v1/me"),
+    queryFn: () =>
+      api<{ properties: Property[]; features?: { multi_currency?: boolean } }>(
+        getToken,
+        "/v1/me",
+      ),
     enabled: !!isSignedIn,
   });
   const property =
     me.data?.properties.find((item) => item.id === propertyId) ??
     me.data?.properties[0];
   const base = property ? propertyPath(property.id) : "";
+  const multiCurrencyReady = me.data?.features?.multi_currency === true;
   const canDesk =
     !!property && ["owner", "manager", "front_desk"].includes(property.role);
   const canManage = !!property && ["owner", "manager"].includes(property.role);
@@ -285,13 +329,29 @@ function StaffWeb() {
               arrival: string;
               departure: string;
             };
-            entries: FolioEntry[];
+            entries: (FolioEntry & { amount_document?: string })[];
             notice: string;
+            currency?: DisplayCurrency;
+            tzs_per_unit?: string;
+            balance_document?: string;
           };
         }[];
       }>(getToken, `${base}/reservations/${selectedId}/documents`),
     enabled: canViewGuests && !!selectedId,
   });
+  const refundPayment = folio.data?.entries.find(
+    (entry) => entry.id === refundPaymentId,
+  );
+  const refundCurrency = refundPayment?.settlement_currency ?? "TZS";
+  const refundTzs = settlementPreview(
+    refundAmount,
+    refundCurrency,
+    refundPayment?.tzs_per_unit ?? "1",
+  );
+  const refundAvailable = Number(
+    refundPayment?.remaining_refundable_amount ??
+      -Number(refundPayment?.original_amount ?? refundPayment?.amount_tzs ?? 0),
+  );
   const mutation = useMutation({
     mutationFn: (input: Action) => api(getToken, input.path, input),
     onSuccess: () => {
@@ -893,6 +953,7 @@ function StaffWeb() {
               </span>
               {tr("Back", "Rudi")}
             </button>
+            <CurrencyControl locale={locale} />
           </div>
           {(property.is_reference || property.reference_setup_allowed) && (
             <div className="ks-reference-banner">
@@ -1412,6 +1473,25 @@ function StaffWeb() {
                           <span>
                             {entry.description}
                             <small>{entry.kind.replaceAll("_", " ")}</small>
+                            {entry.settlement_currency &&
+                              entry.settlement_currency !== "TZS" && (
+                                <small>
+                                  {tr("Original", "Awali")}{" "}
+                                  {entry.settlement_currency}{" "}
+                                  {formatCurrencyAmount(
+                                    entry.original_amount ?? "0",
+                                    entry.settlement_currency,
+                                    locale,
+                                  )}
+                                  {" · "}{" "}
+                                  {tr(
+                                    "Booked rate",
+                                    "Kiwango kilichohifadhiwa",
+                                  )}{" "}
+                                  {ledgerMoney(entry.tzs_per_unit ?? "1")} /{" "}
+                                  {entry.settlement_currency} 1
+                                </small>
+                              )}
                           </span>
                           <strong>{money(entry.amount_tzs)}</strong>
                         </div>
@@ -1425,7 +1505,14 @@ function StaffWeb() {
                           onSubmit={(event) => {
                             event.preventDefault();
                             const body = {
-                              amount_tzs: Number(paymentAmount),
+                              currency: paymentCurrency,
+                              amount: paymentAmount,
+                              ...(paymentCurrency === "TZS"
+                                ? { amount_tzs: Number(paymentAmount) }
+                                : {}),
+                              ...(paymentCurrency !== "TZS"
+                                ? { tzs_per_unit: paymentRate }
+                                : {}),
                               method: paymentMethod,
                               reference:
                                 paymentMethod === "cash"
@@ -1465,18 +1552,52 @@ function StaffWeb() {
                               "Hii inaandika malipo yaliyopokelewa; haitozi kadi au pochi.",
                             )}
                           </p>
+                          <RecordCurrencyFields
+                            purpose="payment"
+                            foreignEnabled={multiCurrencyReady}
+                            currency={paymentCurrency}
+                            rate={paymentRate}
+                            onCurrency={(currency) => {
+                              setPaymentCurrency(currency);
+                              setPaymentRate(defaultRate(currency));
+                              setPaymentAmount("");
+                            }}
+                            onRate={setPaymentRate}
+                            locale={locale}
+                          />
                           <label>
-                            {tr("Amount (TZS)", "Kiasi (TZS)")}
+                            {tr(
+                              `Amount received (${paymentCurrency})`,
+                              `Kiasi kilichopokelewa (${paymentCurrency})`,
+                            )}
                             <input
                               type="number"
-                              min="1"
-                              max={Number(selected.balance_tzs)}
-                              step="1"
+                              min={paymentCurrency === "TZS" ? "1" : "0.01"}
+                              max={
+                                paymentCurrency === "TZS"
+                                  ? Number(selected.balance_tzs)
+                                  : undefined
+                              }
+                              step={paymentCurrency === "TZS" ? "1" : "0.01"}
                               required
                               value={paymentAmount}
                               onChange={(e) => setPaymentAmount(e.target.value)}
                             />
                           </label>
+                          <p
+                            className="ks-currency-entry-preview"
+                            aria-live="polite"
+                          >
+                            {paymentTzs !== null
+                              ? tr(
+                                  `Posts ${ledgerMoney(paymentTzs)} against a ${ledgerMoney(selected.balance_tzs)} balance.`,
+                                  `Inaandika ${ledgerMoney(paymentTzs)} kwenye salio la ${ledgerMoney(selected.balance_tzs)}.`,
+                                )
+                              : tr(
+                                  "Enter an amount and, for USD/GBP, an agreed exchange rate.",
+                                  "Weka kiasi na, kwa USD/GBP, kiwango kilichokubaliwa.",
+                                )}
+                          </p>
                           <label>
                             {tr("Method", "Njia")}
                             <select
@@ -1515,10 +1636,10 @@ function StaffWeb() {
                             type="submit"
                             disabled={
                               mutation.isPending ||
-                              !Number.isSafeInteger(Number(paymentAmount)) ||
-                              Number(paymentAmount) <= 0 ||
-                              Number(paymentAmount) >
-                                Number(selected.balance_tzs)
+                              paymentTzs === null ||
+                              (paymentCurrency !== "TZS" &&
+                                !multiCurrencyReady) ||
+                              paymentTzs > Number(selected.balance_tzs)
                             }
                           >
                             {tr("Record payment", "Andika malipo")}
@@ -1534,19 +1655,31 @@ function StaffWeb() {
                           className="ks-form ks-payment"
                           onSubmit={(event) => {
                             event.preventDefault();
+                            const body = {
+                              payment_entry_id: refundPaymentId,
+                              currency: refundCurrency,
+                              amount: refundAmount,
+                              ...(refundCurrency === "TZS"
+                                ? { amount_tzs: Number(refundAmount) }
+                                : {}),
+                              reason: refundReason.trim(),
+                              reference: refundReference.trim(),
+                            };
+                            const fingerprint = `${selected.id}:${JSON.stringify(body)}`;
+                            if (refundAttempt.current?.body !== fingerprint)
+                              refundAttempt.current = {
+                                body: fingerprint,
+                                key: newKey(),
+                              };
                             run(
                               {
                                 path: `${base}/reservations/${selected.id}/refunds`,
                                 method: "POST",
-                                requestKey: newKey(),
-                                body: {
-                                  payment_entry_id: refundPaymentId,
-                                  amount_tzs: Number(refundAmount),
-                                  reason: refundReason.trim(),
-                                  reference: refundReference.trim(),
-                                },
+                                requestKey: refundAttempt.current.key,
+                                body,
                               },
                               () => {
+                                refundAttempt.current = null;
                                 setRefundAmount("");
                                 setRefundReason("");
                                 setRefundReference("");
@@ -1571,9 +1704,10 @@ function StaffWeb() {
                             <select
                               required
                               value={refundPaymentId}
-                              onChange={(event) =>
-                                setRefundPaymentId(event.target.value)
-                              }
+                              onChange={(event) => {
+                                setRefundPaymentId(event.target.value);
+                                setRefundAmount("");
+                              }}
                             >
                               <option value="">
                                 {tr("Choose payment", "Chagua malipo")}
@@ -1582,8 +1716,16 @@ function StaffWeb() {
                                 .filter((entry) => entry.kind === "payment")
                                 .map((entry) => (
                                   <option value={entry.id} key={entry.id}>
-                                    {money(-Number(entry.amount_tzs))} ·{" "}
-                                    {entry.payment_method} ·{" "}
+                                    {entry.settlement_currency ?? "TZS"}{" "}
+                                    {formatCurrencyAmount(
+                                      -Number(
+                                        entry.original_amount ??
+                                          entry.amount_tzs,
+                                      ),
+                                      entry.settlement_currency ?? "TZS",
+                                      locale,
+                                    )}{" "}
+                                    · {entry.payment_method} ·{" "}
                                     {entry.external_reference ||
                                       date(entry.created_at)}
                                   </option>
@@ -1592,12 +1734,14 @@ function StaffWeb() {
                           </label>
                           <label>
                             {tr(
-                              "Amount refunded (TZS)",
-                              "Kiasi kilichorejeshwa (TZS)",
+                              `Amount refunded (${refundCurrency})`,
+                              `Kiasi kilichorejeshwa (${refundCurrency})`,
                             )}
                             <input
                               type="number"
-                              min="1"
+                              min={refundCurrency === "TZS" ? "1" : "0.01"}
+                              step={refundCurrency === "TZS" ? "1" : "0.01"}
+                              max={refundAvailable}
                               required
                               value={refundAmount}
                               onChange={(event) =>
@@ -1605,6 +1749,24 @@ function StaffWeb() {
                               }
                             />
                           </label>
+                          {refundPayment && (
+                            <p className="ks-currency-entry-preview">
+                              {tr("Refundable", "Inaweza kurejeshwa")}{" "}
+                              {refundCurrency}{" "}
+                              {formatCurrencyAmount(
+                                refundAvailable,
+                                refundCurrency,
+                                locale,
+                              )}
+                              .{" "}
+                              {tr(
+                                "Uses the original payment rate",
+                                "Hutumia kiwango cha malipo ya awali",
+                              )}{" "}
+                              {ledgerMoney(refundPayment.tzs_per_unit ?? "1")} /{" "}
+                              {refundCurrency} 1.
+                            </p>
+                          )}
                           <label>
                             {tr("Reason", "Sababu")}
                             <input
@@ -1630,7 +1792,14 @@ function StaffWeb() {
                           </label>
                           <button
                             className="ks-button"
-                            disabled={mutation.isPending || !refundPaymentId}
+                            disabled={
+                              mutation.isPending ||
+                              !refundPaymentId ||
+                              refundTzs === null ||
+                              (refundCurrency !== "TZS" &&
+                                !multiCurrencyReady) ||
+                              Number(refundAmount) > refundAvailable
+                            }
                           >
                             {tr("Record refund", "Andika marejesho")}
                           </button>
@@ -1643,29 +1812,82 @@ function StaffWeb() {
                         </h3>
                         <p className="ks-hint">
                           {tr(
-                            "Statements and pro formas are snapshots, not tax invoices or fiscal receipts.",
-                            "Taarifa na makadirio ni nakala za rekodi, si ankara za kodi au risiti za fiskali.",
+                            "Invoices, statements and pro formas keep their chosen currency and exchange rate. These commercial records are not tax invoices or fiscal receipts.",
+                            "Ankara, taarifa na makadirio huhifadhi sarafu na kiwango kilichochaguliwa. Rekodi hizi za biashara si ankara za kodi au risiti za fiskali.",
                           )}
                         </p>
+                        <div className="ks-form">
+                          <RecordCurrencyFields
+                            purpose="document"
+                            foreignEnabled={multiCurrencyReady}
+                            currency={documentCurrency}
+                            rate={documentRate}
+                            onCurrency={(currency) => {
+                              setDocumentCurrency(currency);
+                              setDocumentRate(defaultRate(currency));
+                            }}
+                            onRate={setDocumentRate}
+                            locale={locale}
+                          />
+                        </div>
                         <div className="ks-ops-actions">
-                          {(["statement", "pro_forma"] as const).map((kind) => (
-                            <button
-                              key={kind}
-                              type="button"
-                              disabled={mutation.isPending}
-                              onClick={() =>
-                                run({
-                                  path: `${base}/reservations/${selected.id}/documents`,
-                                  method: "POST",
-                                  body: { kind, locale },
-                                })
-                              }
-                            >
-                              {kind === "statement"
-                                ? tr("Create statement", "Tengeneza taarifa")
-                                : tr("Create pro forma", "Tengeneza makadirio")}
-                            </button>
-                          ))}
+                          {(["invoice", "statement", "pro_forma"] as const).map(
+                            (kind) => (
+                              <button
+                                key={kind}
+                                type="button"
+                                disabled={
+                                  mutation.isPending ||
+                                  !documentRateValid ||
+                                  (kind === "invoice" && !multiCurrencyReady) ||
+                                  (documentCurrency !== "TZS" &&
+                                    !multiCurrencyReady)
+                                }
+                                onClick={() => {
+                                  const body = {
+                                    kind,
+                                    locale,
+                                    currency: documentCurrency,
+                                    ...(documentCurrency !== "TZS"
+                                      ? { tzs_per_unit: documentRate }
+                                      : {}),
+                                  };
+                                  const fingerprint = `${selected.id}:${JSON.stringify(body)}`;
+                                  if (
+                                    documentAttempt.current?.body !==
+                                    fingerprint
+                                  )
+                                    documentAttempt.current = {
+                                      body: fingerprint,
+                                      key: newKey(),
+                                    };
+                                  run(
+                                    {
+                                      path: `${base}/reservations/${selected.id}/documents`,
+                                      method: "POST",
+                                      requestKey: documentAttempt.current.key,
+                                      body,
+                                    },
+                                    () => {
+                                      documentAttempt.current = null;
+                                    },
+                                  );
+                                }}
+                              >
+                                {kind === "invoice"
+                                  ? tr("Create invoice", "Tengeneza ankara")
+                                  : kind === "statement"
+                                    ? tr(
+                                        "Create statement",
+                                        "Tengeneza taarifa",
+                                      )
+                                    : tr(
+                                        "Create pro forma",
+                                        "Tengeneza makadirio",
+                                      )}
+                              </button>
+                            ),
+                          )}
                         </div>
                         {documents.data?.documents.map((document) => (
                           <button
@@ -1680,7 +1902,8 @@ function StaffWeb() {
                             }
                           >
                             {document.kind.replaceAll("_", " ")} #
-                            {document.document_number} →
+                            {document.document_number} ·{" "}
+                            {document.snapshot.currency ?? "TZS"} →
                           </button>
                         ))}
                         {documents.data?.documents
@@ -1700,18 +1923,56 @@ function StaffWeb() {
                                 {date(document.snapshot.reservation.arrival)} –{" "}
                                 {date(document.snapshot.reservation.departure)}
                               </p>
+                              <p className="ks-document-currency">
+                                {tr("Document currency", "Sarafu ya hati")}:{" "}
+                                <strong>
+                                  {document.snapshot.currency ?? "TZS"}
+                                </strong>
+                                {document.snapshot.currency &&
+                                  document.snapshot.currency !== "TZS" && (
+                                    <>
+                                      {" "}
+                                      · {document.snapshot.currency} 1 ={" "}
+                                      {ledgerMoney(
+                                        document.snapshot.tzs_per_unit ?? "1",
+                                      )}
+                                    </>
+                                  )}
+                              </p>
                               {document.snapshot.entries.map((entry) => (
                                 <div className="ks-folio-row" key={entry.id}>
                                   <span>{entry.description}</span>
-                                  <strong>{money(entry.amount_tzs)}</strong>
+                                  <strong>
+                                    {formatCurrencyAmount(
+                                      entry.amount_document ?? entry.amount_tzs,
+                                      document.snapshot.currency ?? "TZS",
+                                      document.locale as "en" | "sw",
+                                    )}
+                                  </strong>
                                 </div>
                               ))}
                               <div className="ks-folio-row">
                                 <strong>{tr("Balance", "Salio")}</strong>
                                 <strong>
-                                  {money(document.snapshot.balance_tzs)}
+                                  {formatCurrencyAmount(
+                                    document.snapshot.balance_document ??
+                                      document.snapshot.balance_tzs,
+                                    document.snapshot.currency ?? "TZS",
+                                    document.locale as "en" | "sw",
+                                  )}
                                 </strong>
                               </div>
+                              {document.snapshot.currency &&
+                                document.snapshot.currency !== "TZS" && (
+                                  <p className="ks-hint">
+                                    {tr(
+                                      "Base ledger balance",
+                                      "Salio la uhasibu wa msingi",
+                                    )}
+                                    :{" "}
+                                    {ledgerMoney(document.snapshot.balance_tzs)}
+                                  </p>
+                                )}
                               <p className="ks-hint">
                                 {document.snapshot.notice}
                               </p>

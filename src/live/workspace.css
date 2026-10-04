@@ -13,7 +13,8 @@
   padding: 0 0 12px;
   margin-bottom: 22px;
 }
-.ks-workspace-back {
+.ks-workspace-back,
+.ks-currency-rate-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -26,6 +27,123 @@
   padding: 8px 13px;
   font-size: 12px;
   cursor: pointer;
+}
+.ks-currency-controls {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  margin-left: auto;
+}
+.ks-currency-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--ks-muted);
+}
+.ks-currency-controls select {
+  min-height: 44px;
+  min-width: 124px;
+  background: var(--ks-card);
+  color: var(--ks-ink);
+  border: 1px solid var(--ks-line);
+  border-radius: 7px;
+  padding: 8px 10px;
+}
+.ks-currency-rate-button {
+  width: 44px;
+  padding: 0;
+}
+.ks-currency-notice {
+  width: 100%;
+  font-size: 11px;
+  color: var(--ks-muted);
+  margin: 0;
+  line-height: 1.7;
+}
+.ks-currency-notice button {
+  background: none;
+  border: 0;
+  color: var(--ks-ink);
+  text-decoration: underline;
+  margin-left: 8px;
+  padding: 4px;
+  cursor: pointer;
+}
+.ks-currency-form {
+  padding: 28px;
+}
+.ks-currency-form h2 {
+  font:
+    400 30px/1.2 Georgia,
+    serif;
+}
+.ks-currency-form p {
+  color: var(--ks-muted);
+  line-height: 1.7;
+  font-size: 13px;
+}
+.ks-currency-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  font-size: 13px;
+  margin: 24px 0 8px;
+}
+.ks-currency-form input {
+  min-height: 44px;
+  padding: 12px;
+  color: var(--ks-ink);
+  background: var(--ks-card);
+  border: 1px solid var(--ks-line);
+  border-radius: 7px;
+  width: 100%;
+}
+.ks-currency-form small {
+  color: var(--ks-muted);
+  line-height: 1.6;
+}
+.ks-currency-reset {
+  display: block;
+  margin-top: 18px;
+  padding: 8px 0;
+  background: none;
+  border: 0;
+  color: var(--ks-muted);
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+  font-size: 12px;
+}
+.ks-currency-form-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.ks-currency-form select {
+  min-height: 44px;
+  padding: 12px;
+  color: var(--ks-ink);
+  background: var(--ks-card);
+  border: 1px solid var(--ks-line);
+  border-radius: 7px;
+  width: 100%;
+}
+.ks-currency-form .ks-currency-save-note {
+  font-size: 11px;
+}
+@media (max-width: 520px) {
+  .ks-currency-form {
+    padding: 22px 18px;
+  }
+  .ks-currency-form h2 {
+    font-size: 26px;
+  }
+  .ks-currency-form-actions {
+    flex-wrap: wrap;
+  }
 }
 .ks-rate-edit .ks-rate-input {
   display: flex;
@@ -2937,4 +3055,19 @@
     overflow-y: auto;
     scrollbar-width: thin;
   }
+}
+
+.ks-currency-entry-preview {
+  border-left: 2px solid var(--ks-accent);
+  padding: 10px 12px;
+  margin: 12px 0;
+  background: var(--ks-soft);
+  color: var(--ks-ink);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.ks-document-currency {
+  padding: 10px 12px;
+  border: 1px solid var(--ks-line);
+  font-size: 12px;
 }

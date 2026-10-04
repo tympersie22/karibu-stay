@@ -4,6 +4,7 @@ import { verifyToken, createClerkClient } from "@clerk/backend";
 import { createHotelOperations } from "./hotel-operations.js";
 import { createWorkspace } from "./workspace.js";
 import { createStaffAccess } from "./staff-access.js";
+import { settlement, originalAmount } from "./money.js";
 
 if (
   !process.env.DATABASE_URL ||
@@ -264,6 +265,7 @@ async function handle(req, res) {
       [subject],
     );
     return send(res, 200, {
+      features: { multi_currency: true },
       properties: result.rows.map((property) => ({
         ...property,
         reference_setup_allowed:
@@ -595,8 +597,13 @@ async function handle(req, res) {
     );
     if (!found.rowCount) throw new ApiError(404, "reservation_not_found");
     const result = await pool.query(
-      `SELECT id, kind, amount_tzs, description, payment_method, external_reference, created_at
-      FROM folio_entries WHERE reservation_id = $1 ORDER BY created_at, id`,
+      `SELECT f.id,f.kind,f.amount_tzs,f.description,f.payment_method,f.external_reference,f.created_at,
+      f.settlement_currency,COALESCE(f.original_amount,f.amount_tzs::numeric) AS original_amount,f.tzs_per_unit,
+      CASE WHEN f.kind='payment' THEN -COALESCE(f.original_amount,f.amount_tzs::numeric) -
+        COALESCE((SELECT SUM(COALESCE(refund.original_amount,refund.amount_tzs::numeric))
+        FROM refund_records rr JOIN folio_entries refund ON refund.id=rr.refund_entry_id
+        WHERE rr.payment_entry_id=f.id),0) ELSE NULL END AS remaining_refundable_amount
+      FROM folio_entries f WHERE f.reservation_id=$1 ORDER BY f.created_at,f.id`,
       [reservationId],
     );
     return send(res, 200, { entries: result.rows });
@@ -610,7 +617,8 @@ async function handle(req, res) {
     const reservationId = id(parts[4]),
       body = await json(req);
     const requestKey = id(req.headers["idempotency-key"]);
-    const value = amount(body.amount_tzs);
+    const payment = settlement(body, { assert, choice, amount });
+    const value = payment.amountTzs;
     const method = choice(body.method, [
       "cash",
       "bank_transfer",
@@ -634,6 +642,9 @@ async function handle(req, res) {
           previous.reservation_id !== reservationId ||
           previous.kind !== "payment" ||
           Number(previous.amount_tzs) !== -value ||
+          previous.settlement_currency !== payment.currency ||
+          originalAmount(previous) !== `-${payment.originalAmount}` ||
+          previous.tzs_per_unit !== payment.rate ||
           previous.payment_method !== method ||
           previous.external_reference !== reference
         )
@@ -648,8 +659,9 @@ async function handle(req, res) {
       const next = (
         await db.query(
           `INSERT INTO folio_entries
-        (property_id, reservation_id, kind, amount_tzs, description, payment_method, external_reference, created_by_subject, request_key)
-        VALUES ($1,$2,'payment',$3,$4,$5,$6,$7,$8) RETURNING id, kind, amount_tzs, created_at`,
+        (property_id, reservation_id, kind, amount_tzs, description, payment_method, external_reference, created_by_subject, request_key,
+        settlement_currency, original_amount, tzs_per_unit)
+        VALUES ($1,$2,'payment',$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
           [
             propertyId,
             reservationId,
@@ -659,6 +671,9 @@ async function handle(req, res) {
             reference,
             subject,
             requestKey,
+            payment.currency,
+            `-${payment.originalAmount}`,
+            payment.rate,
           ],
         )
       ).rows[0];

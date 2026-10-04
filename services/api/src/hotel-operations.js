@@ -1,5 +1,15 @@
 // Operational extensions keep property scope and authorization in the API, never in the browser.
 import { randomUUID, timingSafeEqual } from "node:crypto";
+import {
+  settlement,
+  exchangeRate,
+  supportedCurrencies,
+  originalAmount,
+  decimalUnits,
+  decimalString,
+  roundRatio,
+  documentAmount,
+} from "./money.js";
 export function createHotelOperations({
   pool,
   ApiError,
@@ -703,10 +713,9 @@ export function createHotelOperations({
       if (req.method === "POST" && parts[5] === "refunds") {
         const body = await json(req),
           requestKey = id(req.headers["idempotency-key"]);
-        const paymentId = id(body.payment_entry_id),
-          value = amount(body.amount_tzs);
-        const reason = text(body.reason, 3, 300);
-        const reference = text(body.reference, 1, 100);
+        const paymentId = id(body.payment_entry_id);
+        const reason = text(body.reason, 3, 300),
+          reference = text(body.reference, 1, 100);
         const result = await tx(async (db) => {
           await access(db, propertyId, subject, "finance");
           const current = await lockedReservation(
@@ -714,25 +723,6 @@ export function createHotelOperations({
             propertyId,
             reservationId,
           );
-          const previous = (
-            await db.query(
-              `SELECT f.*,r.payment_entry_id,r.reason
-            FROM folio_entries f JOIN refund_records r ON r.refund_entry_id=f.id
-            WHERE f.property_id=$1 AND f.request_key=$2`,
-              [propertyId, requestKey],
-            )
-          ).rows[0];
-          if (previous) {
-            if (
-              previous.reservation_id !== reservationId ||
-              previous.payment_entry_id !== paymentId ||
-              Number(previous.amount_tzs) !== value ||
-              previous.reason !== reason ||
-              previous.external_reference !== reference
-            )
-              throw new ApiError(409, "request_key_reused");
-            return { entry: previous, replayed: true };
-          }
           const payment = (
             await db.query(
               `SELECT * FROM folio_entries WHERE id=$1 AND reservation_id=$2
@@ -741,21 +731,71 @@ export function createHotelOperations({
             )
           ).rows[0];
           if (!payment) throw new ApiError(404, "payment_not_found");
-          const refunded = await db.query(
-            `SELECT COALESCE(SUM(f.amount_tzs),0) AS amount FROM refund_records r
-            JOIN folio_entries f ON f.id=r.refund_entry_id WHERE r.payment_entry_id=$1`,
-            [paymentId],
+          const currency = payment.settlement_currency;
+          assert(
+            body.currency === undefined || body.currency === currency,
+            "refund_currency_mismatch",
           );
-          if (
-            value >
-            -Number(payment.amount_tzs) - Number(refunded.rows[0].amount)
-          )
+          assert(
+            body.tzs_per_unit === undefined ||
+              exchangeRate(currency, body.tzs_per_unit, assert) ===
+                payment.tzs_per_unit,
+            "refund_rate_mismatch",
+          );
+          const refund = settlement(
+            { ...body, currency, tzs_per_unit: payment.tzs_per_unit },
+            { assert, choice, amount },
+          );
+          const previous = (
+            await db.query(
+              `SELECT f.*,r.payment_entry_id,r.reason FROM folio_entries f
+            JOIN refund_records r ON r.refund_entry_id=f.id WHERE f.property_id=$1 AND f.request_key=$2`,
+              [propertyId, requestKey],
+            )
+          ).rows[0];
+          if (previous) {
+            if (
+              previous.reservation_id !== reservationId ||
+              previous.payment_entry_id !== paymentId ||
+              originalAmount(previous) !== refund.originalAmount ||
+              previous.settlement_currency !== currency ||
+              previous.reason !== reason ||
+              previous.external_reference !== reference
+            )
+              throw new ApiError(409, "request_key_reused");
+            return { entry: previous, replayed: true };
+          }
+          const refunded = (
+            await db.query(
+              `SELECT COALESCE(SUM(f.amount_tzs),0) AS amount_tzs,
+            COALESCE(SUM(COALESCE(f.original_amount,f.amount_tzs::numeric)),0) AS original_amount
+            FROM refund_records r JOIN folio_entries f ON f.id=r.refund_entry_id WHERE r.payment_entry_id=$1`,
+              [paymentId],
+            )
+          ).rows[0];
+          const paidMinor = decimalUnits(
+            originalAmount(payment).slice(1),
+            2,
+            assert,
+          );
+          const priorMinor = decimalUnits(refunded.original_amount, 2, assert);
+          if (priorMinor + refund.minorUnits > paidMinor)
             throw new ApiError(409, "refund_exceeds_payment");
+          // Allocate the original booked TZS value cumulatively, so a full refund reverses it exactly.
+          const value = amount(
+            Number(
+              roundRatio(
+                -BigInt(payment.amount_tzs) * (priorMinor + refund.minorUnits),
+                paidMinor,
+              ) - BigInt(refunded.amount_tzs),
+            ),
+          );
           const entry = (
             await db.query(
               `INSERT INTO folio_entries
-            (property_id,reservation_id,kind,amount_tzs,description,payment_method,external_reference,created_by_subject,request_key)
-            VALUES ($1,$2,'refund',$3,$4,$5,$6,$7,$8) RETURNING *`,
+            (property_id,reservation_id,kind,amount_tzs,description,payment_method,external_reference,created_by_subject,request_key,
+              settlement_currency,original_amount,tzs_per_unit)
+            VALUES ($1,$2,'refund',$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
               [
                 propertyId,
                 reservationId,
@@ -765,13 +805,16 @@ export function createHotelOperations({
                 reference,
                 subject,
                 requestKey,
+                currency,
+                refund.originalAmount,
+                payment.tzs_per_unit,
               ],
             )
           ).rows[0];
           const record = (
             await db.query(
-              `INSERT INTO refund_records
-            (property_id,payment_entry_id,refund_entry_id,reason) VALUES ($1,$2,$3,$4) RETURNING *`,
+              `INSERT INTO refund_records (property_id,payment_entry_id,refund_entry_id,reason)
+            VALUES ($1,$2,$3,$4) RETURNING *`,
               [propertyId, paymentId, entry.id, reason],
             )
           ).rows[0];
@@ -878,8 +921,13 @@ export function createHotelOperations({
         }
         if (req.method === "POST") {
           const body = await json(req),
-            kind = choice(body.kind, ["statement", "pro_forma"]);
+            kind = choice(body.kind, ["statement", "pro_forma", "invoice"]);
           const locale = choice(body.locale ?? "en", ["en", "sw"]);
+          const currency = choice(body.currency ?? "TZS", supportedCurrencies);
+          const rate = exchangeRate(currency, body.tzs_per_unit, assert);
+          const requestKey = req.headers["idempotency-key"]
+            ? id(req.headers["idempotency-key"])
+            : null;
           const document = await tx(async (db) => {
             const property = await access(db, propertyId, subject, "finance");
             const reservation = await lockedReservation(
@@ -887,14 +935,82 @@ export function createHotelOperations({
               propertyId,
               reservationId,
             );
+            if (requestKey) {
+              const previous = (
+                await db.query(
+                  `SELECT * FROM commercial_documents WHERE property_id=$1 AND request_key=$2`,
+                  [propertyId, requestKey],
+                )
+              ).rows[0];
+              if (previous) {
+                if (
+                  previous.reservation_id !== reservationId ||
+                  previous.kind !== kind ||
+                  previous.locale !== locale ||
+                  (previous.snapshot.currency ?? "TZS") !== currency ||
+                  (previous.snapshot.tzs_per_unit ?? "1.000000") !== rate
+                )
+                  throw new ApiError(409, "request_key_reused");
+                return previous;
+              }
+            }
             const entries = (
               await db.query(
-                `SELECT id,kind,amount_tzs,description,payment_method,external_reference,created_at
+                `SELECT id,kind,amount_tzs,description,payment_method,external_reference,created_at,
+                settlement_currency,COALESCE(original_amount,amount_tzs::numeric) AS original_amount,tzs_per_unit
               FROM folio_entries WHERE reservation_id=$1 ORDER BY created_at,id`,
                 [reservationId],
               )
             ).rows;
+            const convertedEntries = entries.map((entry) => ({
+              ...entry,
+              amount_document: documentAmount(entry.amount_tzs, rate, assert),
+            }));
+            // Keep the converted ledger balance exact and make printed lines add up with an explicit rounding line.
+            const balanceMinor = convertedEntries.reduce((total, entry) => {
+              const raw = entry.amount_document;
+              return (
+                total +
+                (raw.startsWith("-")
+                  ? -decimalUnits(raw.slice(1), 2, assert)
+                  : decimalUnits(raw, 2, assert))
+              );
+            }, 0n);
+            const balanceDocument = documentAmount(
+              reservation.balance_tzs,
+              rate,
+              assert,
+            );
+            const balanceNegative = balanceDocument.startsWith("-");
+            const exactBalanceMinor =
+              (balanceNegative ? -1n : 1n) *
+              decimalUnits(
+                balanceNegative ? balanceDocument.slice(1) : balanceDocument,
+                2,
+                assert,
+              );
+            if (exactBalanceMinor !== balanceMinor)
+              convertedEntries.push({
+                id: "currency-rounding",
+                kind: "adjustment",
+                amount_tzs: "0",
+                amount_document: decimalString(
+                  exactBalanceMinor - balanceMinor,
+                  2,
+                ),
+                description:
+                  locale === "sw"
+                    ? "Marekebisho ya kuzungusha sarafu"
+                    : "Currency rounding adjustment",
+                payment_method: null,
+                external_reference: null,
+                created_at: new Date().toISOString(),
+              });
             const snapshot = {
+              currency,
+              tzs_per_unit: rate,
+              rate_set_at: new Date().toISOString(),
+              balance_document: balanceDocument,
               property_name: property.name,
               jurisdiction: property.jurisdiction,
               reservation: {
@@ -904,7 +1020,7 @@ export function createHotelOperations({
                 departure: reservation.departure,
                 status: reservation.status,
               },
-              entries,
+              entries: convertedEntries,
               balance_tzs: reservation.balance_tzs,
               notice:
                 locale === "sw"
@@ -914,8 +1030,8 @@ export function createHotelOperations({
             const next = (
               await db.query(
                 `INSERT INTO commercial_documents
-              (property_id,reservation_id,kind,locale,snapshot,created_by_subject)
-              VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+              (property_id,reservation_id,kind,locale,snapshot,created_by_subject,request_key)
+              VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
                 [
                   propertyId,
                   reservationId,
@@ -923,6 +1039,7 @@ export function createHotelOperations({
                   locale,
                   JSON.stringify(snapshot),
                   subject,
+                  requestKey,
                 ],
               )
             ).rows[0];
@@ -976,20 +1093,31 @@ export function createHotelOperations({
             body.lines.length >= 1 &&
             body.lines.length <= 100,
         );
-        const lines = body.lines.map((line) => ({
-          reference: text(line.reference, 1, 100),
-          method: choice(line.method, [
-            "bank_transfer",
-            "mobile_money",
-            "card_external",
-          ]),
-          amount_tzs:
-            Number.isSafeInteger(line.amount_tzs) && line.amount_tzs !== 0
-              ? line.amount_tzs
-              : (() => {
-                  throw new ApiError(400, "invalid_amount");
-                })(),
-        }));
+        const lines = body.lines.map((line) => {
+          const currency = choice(line.currency ?? "TZS", supportedCurrencies);
+          const signed = String(line.amount ?? line.amount_tzs ?? "");
+          const negative = signed.startsWith("-");
+          const movement = settlement(
+            {
+              currency,
+              amount: negative ? signed.slice(1) : signed,
+              tzs_per_unit: line.tzs_per_unit,
+            },
+            { assert, choice, amount },
+          );
+          return {
+            reference: text(line.reference, 1, 100),
+            method: choice(line.method, [
+              "bank_transfer",
+              "mobile_money",
+              "card_external",
+            ]),
+            currency,
+            originalAmount: `${negative ? "-" : ""}${movement.originalAmount}`,
+            ledgerOriginalAmount: `${negative ? "" : "-"}${movement.originalAmount}`,
+            amount_tzs: negative ? -movement.amountTzs : movement.amountTzs,
+          };
+        });
         const batch = await tx(async (db) => {
           await access(db, propertyId, subject, "finance");
           const next = (
@@ -1002,10 +1130,17 @@ export function createHotelOperations({
           for (const line of lines) {
             const candidates = (
               await db.query(
-                `SELECT f.id, EXISTS(SELECT 1 FROM reconciliation_lines l WHERE l.matched_entry_id=f.id) AS used
+                `SELECT f.id,f.amount_tzs, EXISTS(SELECT 1 FROM reconciliation_lines l WHERE l.matched_entry_id=f.id) AS used
               FROM folio_entries f WHERE f.property_id=$1 AND f.payment_method=$2
-              AND f.external_reference=$3 AND f.amount_tzs=$4 AND f.kind IN ('payment','refund')`,
-                [propertyId, line.method, line.reference, -line.amount_tzs],
+              AND f.external_reference=$3 AND f.settlement_currency=$4
+              AND COALESCE(f.original_amount,f.amount_tzs::numeric)=$5::numeric AND f.kind IN ('payment','refund')`,
+                [
+                  propertyId,
+                  line.method,
+                  line.reference,
+                  line.currency,
+                  line.ledgerOriginalAmount,
+                ],
               )
             ).rows;
             const result =
@@ -1018,15 +1153,19 @@ export function createHotelOperations({
                     : "matched";
             await db.query(
               `INSERT INTO reconciliation_lines
-              (batch_id,external_reference,payment_method,amount_tzs,matched_entry_id,result)
-              VALUES ($1,$2,$3,$4,$5,$6)`,
+              (batch_id,external_reference,payment_method,amount_tzs,matched_entry_id,result,settlement_currency,original_amount)
+              VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
               [
                 next.id,
                 line.reference,
                 line.method,
-                line.amount_tzs,
+                result === "matched"
+                  ? -Number(candidates[0].amount_tzs)
+                  : line.amount_tzs,
                 result === "matched" ? candidates[0].id : null,
                 result,
+                line.currency,
+                line.originalAmount,
               ],
             );
           }
@@ -1351,6 +1490,12 @@ export function createHotelOperations({
           AND created_at >= $2::date AND created_at < $3::date AND kind IN ('payment','refund') GROUP BY kind`,
           [propertyId, from, to],
         );
+        const currencyTotals = await pool.query(
+          `SELECT kind,settlement_currency,SUM(ABS(COALESCE(original_amount,amount_tzs::numeric))) AS original_amount
+          FROM folio_entries WHERE property_id=$1 AND created_at >= $2::date AND created_at < $3::date
+          AND kind IN ('payment','refund') GROUP BY kind,settlement_currency ORDER BY settlement_currency,kind`,
+          [propertyId, from, to],
+        );
         const arrivals = await pool.query(
           `SELECT source, COUNT(*)::int AS count FROM reservations
           WHERE property_id=$1 AND status<>'cancelled' AND arrival >= $2 AND arrival < $3 GROUP BY source`,
@@ -1378,6 +1523,7 @@ export function createHotelOperations({
               Number(occupancy.rows[0].booked_room_revenue_tzs) +
               Number(legacy.rows[0].revenue_tzs),
             payment_totals: payments.rows,
+            payment_currency_totals: currencyTotals.rows,
             arrivals_by_source: arrivals.rows,
             open_balance_tzs: open.rows[0].total_tzs,
             basis:
@@ -1388,6 +1534,7 @@ export function createHotelOperations({
       if (parts[4] === "fiscal-export") {
         const entries = await pool.query(
           `SELECT f.id,f.created_at,f.kind,f.amount_tzs,f.payment_method,
+          f.settlement_currency,COALESCE(f.original_amount,f.amount_tzs::numeric) AS original_amount,f.tzs_per_unit,
           f.external_reference,f.description,r.id AS reservation_id,r.guest_name,r.arrival,r.departure
           FROM folio_entries f JOIN reservations r ON r.id=f.reservation_id
           WHERE f.property_id=$1 AND f.created_at >= $2::date AND f.created_at < $3::date
