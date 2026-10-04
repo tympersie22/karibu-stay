@@ -23,12 +23,6 @@ import { DashboardWeb, type OperationSection } from "./DashboardWeb";
 import { WorkOrderWeb } from "./WorkOrderWeb";
 import { TasksWeb, TeamWeb, type Tasks } from "./TeamWeb";
 import { WorkspaceIcon as Icon, type IconName } from "./WorkspaceIcon";
-import {
-  CurrencyControl,
-  DisplayCurrencyProvider,
-  useDisplayMoney,
-} from "./DisplayCurrency";
-import { formatTzs } from "./currency";
 import { useWorkspaceNavigation } from "./useWorkspaceNavigation";
 import "./staff-web.css";
 import "./workspace.css";
@@ -102,32 +96,27 @@ export function LiveStaffRoot() {
 function StaffSession() {
   const { userId } = useAuth();
   return (
-    <DisplayCurrencyProvider
-      key={userId ?? "signed-out"}
-      userKey={userId ?? "signed-out"}
-    >
-      <Navigator initialRouteName="index">
-        <Navigator.Screen name="index" />
-        <Navigator.Screen name="workspace" />
-        <Stack.Protected guard={false}>
-          {[
-            "(tabs)",
-            "welcome",
-            "stay/[id]",
-            "room/[id]",
-            "flows",
-            "property",
-            "plans",
-            "website",
-            "insights",
-          ].map((name) => (
-            <Navigator.Screen key={name} name={name} />
-          ))}
-        </Stack.Protected>
-        <Slot />
-        <StaffWeb />
-      </Navigator>
-    </DisplayCurrencyProvider>
+    <Navigator key={userId ?? "signed-out"} initialRouteName="index">
+      <Navigator.Screen name="index" />
+      <Navigator.Screen name="workspace" />
+      <Stack.Protected guard={false}>
+        {[
+          "(tabs)",
+          "welcome",
+          "stay/[id]",
+          "room/[id]",
+          "flows",
+          "property",
+          "plans",
+          "website",
+          "insights",
+        ].map((name) => (
+          <Navigator.Screen key={name} name={name} />
+        ))}
+      </Stack.Protected>
+      <Slot />
+      <StaffWeb />
+    </Navigator>
   );
 }
 
@@ -159,8 +148,8 @@ function StaffWeb() {
   const { signOut } = useClerk();
   const qc = useQueryClient();
   const tr = (en: string, sw: string) => (locale === "sw" ? sw : en);
-  const money = useDisplayMoney(locale);
-  const ledgerMoney = (value: string | number) => formatTzs(value, locale);
+  const money = (value: string | number) =>
+    `TZS ${new Intl.NumberFormat(locale === "sw" ? "sw-TZ" : "en-TZ").format(Number(value))}`;
   const date = (value: string) =>
     new Intl.DateTimeFormat(locale === "sw" ? "sw-TZ" : "en-TZ", {
       day: "numeric",
@@ -904,7 +893,6 @@ function StaffWeb() {
               </span>
               {tr("Back", "Rudi")}
             </button>
-            <CurrencyControl locale={locale} />
           </div>
           {(property.is_reference || property.reference_setup_allowed) && (
             <div className="ks-reference-banner">
@@ -1715,15 +1703,13 @@ function StaffWeb() {
                               {document.snapshot.entries.map((entry) => (
                                 <div className="ks-folio-row" key={entry.id}>
                                   <span>{entry.description}</span>
-                                  <strong>
-                                    {ledgerMoney(entry.amount_tzs)}
-                                  </strong>
+                                  <strong>{money(entry.amount_tzs)}</strong>
                                 </div>
                               ))}
                               <div className="ks-folio-row">
                                 <strong>{tr("Balance", "Salio")}</strong>
                                 <strong>
-                                  {ledgerMoney(document.snapshot.balance_tzs)}
+                                  {money(document.snapshot.balance_tzs)}
                                 </strong>
                               </div>
                               <p className="ks-hint">

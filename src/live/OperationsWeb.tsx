@@ -1,4 +1,3 @@
-import { useDisplayMoney } from "./DisplayCurrency";
 import { useState } from "react";
 import { useAuth } from "@clerk/expo";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -105,7 +104,8 @@ export function OperationsWeb({
   const { getToken } = useAuth();
   const qc = useQueryClient();
   const t = (en: string, sw: string) => (locale === "sw" ? sw : en);
-  const money = useDisplayMoney(locale);
+  const money = (value: string | number) =>
+    `TZS ${new Intl.NumberFormat(locale === "sw" ? "sw-TZ" : "en-TZ").format(Number(value))}`;
   const canManage = ["owner", "manager"].includes(property.role);
   const canFinance = ["owner", "manager", "finance"].includes(property.role);
   const canDesk = ["owner", "manager", "front_desk"].includes(property.role);
