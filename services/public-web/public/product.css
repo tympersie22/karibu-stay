@@ -1640,16 +1640,6 @@ summary:focus-visible {
   }
 }
 
-.product-back {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  flex: none;
-  font-size: 12px;
-  color: inherit;
-  white-space: nowrap;
-  text-decoration: none;
-}
 @media (max-width: 700px) {
   .product-nav {
     gap: 10px;
@@ -1657,8 +1647,5 @@ summary:focus-visible {
     height: auto;
     min-height: 80px;
     padding: 12px 20px;
-  }
-  .product-back {
-    font-size: 11px;
   }
 }

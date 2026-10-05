@@ -105,7 +105,7 @@ export function WorkOrderWeb({
           {ticket ? t("Room", "Chumba") + " " + ticket.room_number : "…"}
         </span>
         <button
-          className="ks-workspace-back"
+          className="ks-icon-button"
           onClick={() => (step === "detail" ? onClose() : setStep("detail"))}
           disabled={action.isPending}
           aria-label={
@@ -114,10 +114,7 @@ export function WorkOrderWeb({
               : t("Back to work order", "Rudi kwenye kazi ya matengenezo")
           }
         >
-          <span className="ks-back-arrow">
-            <Icon name="arrow" size={16} />
-          </span>
-          {t("Back", "Rudi")}
+          <Icon name={step === "detail" ? "close" : "arrow"} size={16} />
         </button>
       </div>
       {details.isPending ? (
@@ -662,7 +659,7 @@ export function WorkOrderWeb({
                     onClick={() => setStep("assign")}
                     disabled={action.isPending}
                   >
-                    {t("Back", "Rudi")}
+                    {t("Edit assignment", "Hariri mgawo")}
                   </button>
                   <button
                     className="ks-button"

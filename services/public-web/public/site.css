@@ -547,13 +547,6 @@ footer {
   font-weight: 600;
 }
 
-.site-back {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-size: 12px;
-  white-space: nowrap;
-}
 @media (max-width: 700px) {
   .top {
     flex-wrap: wrap;

@@ -534,15 +534,6 @@ function StaffWeb() {
                 <SignIn routing="hash" />
               )}
             </div>
-            <a
-              className="ks-workspace-back"
-              href={`https://karibu-stay-public.mbwanaally1088.workers.dev/karibu/${locale}/`}
-            >
-              <span className="ks-back-arrow">
-                <Icon name="arrow" size={16} />
-              </span>
-              {tr("Back", "Rudi")}
-            </a>
             <p className="ks-auth-note">
               {tr(
                 "Access is granted by your hotel administrator.",
@@ -942,17 +933,6 @@ function StaffWeb() {
         </header>
         <main className="ks-content" ref={contentRef}>
           <div className="ks-page-toolbar">
-            <button
-              className="ks-workspace-back"
-              type="button"
-              onClick={() => back(locale)}
-              disabled={mutation.isPending}
-            >
-              <span className="ks-back-arrow">
-                <Icon name="arrow" size={17} />
-              </span>
-              {tr("Back", "Rudi")}
-            </button>
             <CurrencyControl locale={locale} />
           </div>
           {(property.is_reference || property.reference_setup_allowed) && (

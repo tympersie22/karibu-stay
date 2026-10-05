@@ -762,18 +762,16 @@ export function TeamWeb({
             <div className="ks-person-dialog-top">
               <span className="ks-eyebrow">{t("YOUR TEAM", "TIMU YAKO")}</span>
               <button
-                className="ks-workspace-back"
+                className="ks-icon-button"
                 aria-label={t("Back to team", "Rudi kwenye timu")}
+                title={t("Close", "Funga")}
                 disabled={add.isPending || invite.isPending}
                 onClick={() => {
                   setAdding(false);
                   setSelected("");
                 }}
               >
-                <span className="ks-back-arrow">
-                  <Icon name="arrow" size={16} />
-                </span>
-                {t("Back", "Rudi")}
+                <Icon name="close" size={16} />
               </button>
             </div>
             <h2>

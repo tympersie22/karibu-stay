@@ -5,7 +5,7 @@
   z-index: 12;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 10px 18px;
   background: var(--ks-bg);
@@ -13,7 +13,6 @@
   padding: 0 0 12px;
   margin-bottom: 22px;
 }
-.ks-workspace-back,
 .ks-currency-rate-button {
   display: inline-flex;
   align-items: center;

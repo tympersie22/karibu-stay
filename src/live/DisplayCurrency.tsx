@@ -260,7 +260,7 @@ export function CurrencyControl({ locale }: { locale: "en" | "sw" }) {
                 type="button"
                 onClick={() => setEditing(null)}
               >
-                {t("Back", "Rudi")}
+                {t("Cancel", "Ghairi")}
               </button>
               <button
                 className="ks-button primary"

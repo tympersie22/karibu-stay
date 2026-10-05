@@ -1,9 +1,3 @@
-document.querySelector("[data-back]")?.addEventListener("click", (event) => {
-  if (window.history.length > 1) {
-    event.preventDefault();
-    window.history.back();
-  }
-});
 const form = document.querySelector("#booking-form");
 if (form) {
   const sw = document.body.dataset.locale === "sw";
