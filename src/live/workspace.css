@@ -761,8 +761,11 @@
 .ks-hotel-shell .ks-brand {
   padding: 0 10px;
 }
+.ks-hotel-shell .ks-brand-home {
+  width: 100%;
+}
 .ks-hotel-shell .ks-wordmark {
-  font-size: 29px;
+  font-size: 25px;
   letter-spacing: -1.5px;
 }
 .ks-hotel-shell .ks-brand-label {

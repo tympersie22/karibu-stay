@@ -1,4 +1,23 @@
 const tabs = [...document.querySelectorAll('[role="tab"]')];
+const loader = document.querySelector(".site-loader");
+requestAnimationFrame(() =>
+  requestAnimationFrame(() => {
+    loader?.classList.add("site-loader-done");
+    loader?.addEventListener("transitionend", () => loader.remove(), {
+      once: true,
+    });
+    window.setTimeout(() => loader?.remove(), 650);
+  }),
+);
+document.querySelectorAll("[data-brand-home]").forEach((brand) => {
+  brand.addEventListener("click", (event) => {
+    const target = new URL(brand.href, window.location.href);
+    if (target.pathname === window.location.pathname) {
+      event.preventDefault();
+      window.location.reload();
+    }
+  });
+});
 function activate(key, focus = false) {
   for (const tab of tabs) {
     const selected = tab.dataset.tab === key;

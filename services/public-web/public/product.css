@@ -53,15 +53,97 @@ summary:focus-visible {
   top: 10px;
 }
 .brand {
-  font:
-    700 27px/1 Georgia,
-    serif;
-  letter-spacing: -1.4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
   white-space: nowrap;
+  border-radius: 12px;
+  transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-.brand span {
+.brand-name {
+  font: 700 27px/1 Georgia, serif;
+  letter-spacing: -1.4px;
+}
+.brand-name > span,
+.site-loader strong > span {
   color: #718064;
 }
+.brand-mark {
+  width: 28px;
+  height: 34px;
+  overflow: visible;
+  flex: none;
+}
+.brand-arch,
+.brand-threshold {
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.brand-light { fill: rgba(113, 128, 100, 0.16); }
+.brand-door {
+  fill: #f5f4ef;
+  stroke: #718064;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  transform-box: fill-box;
+  transition: transform 260ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.brand-door-left { transform-origin: left center; }
+.brand-door-right { transform-origin: right center; }
+.brand-handle { fill: #718064; }
+.brand:hover .brand-door-left { transform: perspective(24px) rotateY(-13deg); }
+.brand:hover .brand-door-right { transform: perspective(24px) rotateY(13deg); }
+.brand:active { transform: scale(0.975); }
+.site-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  background: #f5f4ef;
+  color: #252821;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 320ms ease-out, visibility 320ms;
+}
+.site-loader::before {
+  content: "";
+  position: absolute;
+  width: min(78vw, 480px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: rgba(113, 128, 100, 0.08);
+  filter: blur(55px);
+}
+.site-loader-done { opacity: 0; visibility: hidden; pointer-events: none; }
+.site-loader-mark {
+  position: relative;
+  width: 86px;
+  height: 96px;
+  display: grid;
+  place-items: center;
+  animation: brand-arrive 520ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+.site-loader-mark .brand-mark { width: 72px; height: 84px; position: relative; z-index: 1; }
+.site-loader-mark .brand-door-left { animation: brand-door-left 900ms 150ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+.site-loader-mark .brand-door-right { animation: brand-door-right 900ms 150ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+.site-loader-mark i {
+  position: absolute;
+  inset: 20px 23px 10px;
+  background: rgba(113, 128, 100, 0.27);
+  border-radius: 50% 50% 10px 10px;
+  filter: blur(13px);
+  animation: brand-glow 900ms 160ms ease-out both;
+}
+.site-loader strong { font: 700 35px/1 Georgia, serif; letter-spacing: -1.8px; z-index: 1; }
+.site-loader small { margin-top: 13px; color: #74796e; font-size: 10px; font-weight: 650; letter-spacing: .14em; text-transform: uppercase; z-index: 1; }
+@keyframes brand-arrive { from { opacity: 0; transform: translateY(8px) scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes brand-door-left { from { transform: perspective(24px) rotateY(0); } to { transform: perspective(24px) rotateY(-18deg); } }
+@keyframes brand-door-right { from { transform: perspective(24px) rotateY(0); } to { transform: perspective(24px) rotateY(18deg); } }
+@keyframes brand-glow { from { opacity: 0; transform: scale(.72); } to { opacity: 1; transform: scale(1); } }
 .product-nav {
   height: 96px;
   max-width: 1376px;
@@ -1634,10 +1716,15 @@ summary:focus-visible {
   }
   .action,
   .will-reveal,
-  .preview-panel {
+  .preview-panel,
+  .brand,
+  .brand-door,
+  .site-loader,
+  .site-loader * {
     animation: none;
     transition: none;
   }
+  .site-loader { display: none; }
 }
 
 @media (max-width: 700px) {

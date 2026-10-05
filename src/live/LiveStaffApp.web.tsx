@@ -23,6 +23,7 @@ import { DashboardWeb, type OperationSection } from "./DashboardWeb";
 import { WorkOrderWeb } from "./WorkOrderWeb";
 import { TasksWeb, TeamWeb, type Tasks } from "./TeamWeb";
 import { WorkspaceIcon as Icon, type IconName } from "./WorkspaceIcon";
+import { BrandLoader, BrandLockup } from "./BrandMark";
 import {
   CurrencyControl,
   DisplayCurrencyProvider,
@@ -462,8 +463,10 @@ function StaffWeb() {
 
   if (!isLoaded)
     return (
-      <div className="ks-centered" role="status">
-        {tr("Opening your workspace…", "Tunafungua sehemu yako ya kazi…")}
+      <div className="ks-centered ks-opening">
+        <BrandLoader
+          label={tr("Opening your workspace", "Tunafungua sehemu yako ya kazi")}
+        />
       </div>
     );
   if (!isSignedIn)
@@ -546,8 +549,10 @@ function StaffWeb() {
     );
   if (me.isPending)
     return (
-      <div className="ks-centered" role="status">
-        {tr("Loading your properties…", "Tunapakia hoteli zako…")}
+      <div className="ks-centered ks-opening">
+        <BrandLoader
+          label={tr("Preparing your properties", "Tunatayarisha hoteli zako")}
+        />
       </div>
     );
   if (me.error)
@@ -586,9 +591,17 @@ function StaffWeb() {
     >
       <aside className="ks-sidebar">
         <div className="ks-brand">
-          <div className="ks-wordmark">
-            Karibu Stay<span>.</span>
-          </div>
+          <button
+            type="button"
+            className="ks-brand-home"
+            aria-label={tr(
+              "Reload Karibu Stay workspace",
+              "Pakia upya sehemu ya kazi ya Karibu Stay",
+            )}
+            onClick={() => window.location.reload()}
+          >
+            <BrandLockup />
+          </button>
           <div className="ks-brand-label">
             {tr("Hotel workspace", "Sehemu ya kazi ya hoteli")}
           </div>
@@ -777,9 +790,17 @@ function StaffWeb() {
       </aside>
       <div className="ks-main">
         <header className="ks-topbar">
-          <div className="ks-mobile-brand">
-            Karibu Stay<span>.</span>
-          </div>
+          <button
+            type="button"
+            className="ks-mobile-brand"
+            aria-label={tr(
+              "Reload Karibu Stay workspace",
+              "Pakia upya sehemu ya kazi ya Karibu Stay",
+            )}
+            onClick={() => window.location.reload()}
+          >
+            <BrandLockup compact />
+          </button>
           <div className="ks-global-search">
             <Icon name="search" size={17} />
             <input

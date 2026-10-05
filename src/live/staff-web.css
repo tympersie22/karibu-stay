@@ -75,6 +75,82 @@
 .ks-brand {
   padding: 0 14px;
 }
+.ks-brand-home,
+.ks-mobile-brand {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  text-align: left;
+}
+.ks-brand-home {
+  display: block;
+  border-radius: 11px;
+  margin: -7px;
+  padding: 7px;
+  transition:
+    background-color 140ms ease-out,
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.ks-brand-home:hover {
+  background: color-mix(in srgb, var(--ks-accent) 8%, transparent);
+}
+.ks-brand-home:active {
+  transform: scale(0.975);
+}
+.ks-brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.ks-brand-lockup .ks-wordmark {
+  display: block;
+  max-width: 114px;
+}
+.ks-brand-mark {
+  display: block;
+  width: 29px;
+  height: 34px;
+  flex: none;
+  overflow: visible;
+}
+.ks-brand-arch,
+.ks-brand-threshold {
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ks-brand-light {
+  fill: color-mix(in srgb, var(--ks-accent) 16%, transparent);
+}
+.ks-brand-door {
+  fill: var(--ks-card);
+  stroke: var(--ks-accent);
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  transform-box: fill-box;
+}
+.ks-brand-door-left {
+  transform-origin: left center;
+}
+.ks-brand-door-right {
+  transform-origin: right center;
+}
+.ks-brand-handle {
+  fill: var(--ks-accent);
+}
+.ks-brand-home:hover .ks-brand-door-left {
+  transform: perspective(24px) rotateY(-13deg);
+}
+.ks-brand-home:hover .ks-brand-door-right {
+  transform: perspective(24px) rotateY(13deg);
+}
+.ks-brand-home .ks-brand-door,
+.ks-mobile-brand .ks-brand-door {
+  transition: transform 260ms cubic-bezier(0.23, 1, 0.32, 1);
+}
 .ks-wordmark {
   font-family: Georgia, "Times New Roman", serif;
   font-size: 29px;
@@ -241,6 +317,83 @@
 }
 .ks-mobile-brand {
   display: none;
+}
+.ks-centered.ks-opening {
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 50% 44%, color-mix(in srgb, var(--ks-accent) 9%, transparent), transparent 27rem),
+    var(--ks-bg);
+}
+.ks-brand-loader {
+  display: grid;
+  justify-items: center;
+  color: var(--ks-ink);
+}
+.ks-loader-mark {
+  position: relative;
+  width: 84px;
+  height: 94px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 20px;
+  animation: ks-logo-arrive 520ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+.ks-loader-mark .ks-brand-mark {
+  position: relative;
+  z-index: 1;
+  width: 70px;
+  height: 82px;
+}
+.ks-loader-mark .ks-brand-door-left {
+  animation: ks-door-left 920ms 180ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+.ks-loader-mark .ks-brand-door-right {
+  animation: ks-door-right 920ms 180ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+.ks-loader-glow {
+  position: absolute;
+  inset: 19px 23px 10px;
+  border-radius: 50% 50% 10px 10px;
+  background: color-mix(in srgb, var(--ks-accent) 30%, transparent);
+  filter: blur(13px);
+  animation: ks-door-glow 900ms 180ms ease-out both;
+}
+.ks-loader-wordmark {
+  font: 700 34px/1 Georgia, "Times New Roman", serif;
+  letter-spacing: -1.7px;
+  animation: ks-copy-rise 420ms 120ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+.ks-loader-wordmark span {
+  color: var(--ks-accent);
+}
+.ks-loader-label {
+  margin-top: 13px;
+  color: var(--ks-muted);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  animation: ks-copy-rise 420ms 210ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+@keyframes ks-logo-arrive {
+  from { opacity: 0; transform: translateY(8px) scale(0.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes ks-door-left {
+  from { transform: perspective(24px) rotateY(0); }
+  to { transform: perspective(24px) rotateY(-18deg); }
+}
+@keyframes ks-door-right {
+  from { transform: perspective(24px) rotateY(0); }
+  to { transform: perspective(24px) rotateY(18deg); }
+}
+@keyframes ks-door-glow {
+  from { opacity: 0; transform: scale(0.72); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes ks-copy-rise {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 .ks-language {
   display: flex;
@@ -936,7 +1089,8 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .ks-app *,
-  .ks-auth * {
+  .ks-auth *,
+  .ks-centered * {
     animation: none !important;
     transition: none !important;
   }
