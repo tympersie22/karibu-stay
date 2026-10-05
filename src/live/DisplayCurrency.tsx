@@ -1,7 +1,9 @@
 import {
   createContext,
+  useEffect,
   useContext,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -12,6 +14,7 @@ import {
   readCurrencyPreferences,
   validRateInput,
   type CurrencyPreferences,
+  type DisplayCurrency,
   type ForeignCurrency,
 } from "./currency";
 import { WorkspaceDialog } from "./WorkspaceDialog";
@@ -80,12 +83,42 @@ export function useDisplayMoney(locale: "en" | "sw", compact = false) {
 
 export function CurrencyControl({ locale }: { locale: "en" | "sw" }) {
   const { preferences, persistent, update } = useCurrency();
+  const [menuOpen, setMenuOpen] = useState(false);
   const [editing, setEditing] = useState<ForeignCurrency | null>(null);
   const [rate, setRate] = useState("");
+  const shell = useRef<HTMLDivElement>(null);
   const t = (en: string, sw: string) => (locale === "sw" ? sw : en);
   const open = (currency: ForeignCurrency) => {
     setRate(preferences.rates[currency]?.tzsPerUnit.toFixed(6) ?? "");
+    setMenuOpen(false);
     setEditing(currency);
+  };
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (event: MouseEvent) => {
+      if (!shell.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", key);
+    };
+  }, [menuOpen]);
+  const symbols: Record<DisplayCurrency, string> = {
+    TZS: "TSh",
+    USD: "$",
+    GBP: "£",
+  };
+  const currencies: DisplayCurrency[] = ["TZS", "USD", "GBP"];
+  const choose = (currency: DisplayCurrency) => {
+    if (currency === "TZS" || preferences.rates[currency]) {
+      update({ ...preferences, currency });
+      setMenuOpen(false);
+    } else open(currency);
   };
   const selectedRate =
     preferences.currency === "TZS"
@@ -95,57 +128,135 @@ export function CurrencyControl({ locale }: { locale: "en" | "sw" }) {
   const valid = validRateInput(rate);
   return (
     <>
-      <div className="ks-currency-controls">
-        <label>
-          <span>{t("Display currency", "Sarafu ya kuonyesha")}</span>
-          <select
-            value={preferences.currency}
-            onChange={(event) => {
-              const currency = event.target.value;
-              if (currency === "TZS") update({ ...preferences, currency });
-              else if (currency === "USD" || currency === "GBP") {
-                if (preferences.rates[currency])
-                  update({ ...preferences, currency });
-                else open(currency);
-              }
-            }}
-          >
-            <option value="TZS">TZS · Tsh</option>
-            <option value="USD">USD · $</option>
-            <option value="GBP">GBP · £</option>
-          </select>
-        </label>
+      <div className="ks-currency-shell" ref={shell}>
         <button
-          className="ks-currency-rate-button"
+          className="ks-currency-trigger"
           type="button"
-          aria-label={t(
-            "Display exchange rates",
-            "Viwango vya ubadilishaji vya kuonyesha",
-          )}
-          onClick={() => open(preferences.currency === "GBP" ? "GBP" : "USD")}
+          aria-expanded={menuOpen}
+          aria-haspopup="dialog"
+          aria-controls="ks-currency-menu"
+          onClick={() => setMenuOpen((value) => !value)}
         >
-          <Icon name="settings" size={17} />
-        </button>
-      </div>
-      {selectedRate && (
-        <p className="ks-currency-notice">
-          {t("Display only", "Kwa kuonyesha tu")} · {preferences.currency} 1 ={" "}
-          {formatTzs(selectedRate.tzsPerUnit, locale)} ·{" "}
-          {t("Rate set", "Kiwango kimewekwa")}{" "}
-          {new Intl.DateTimeFormat(locale === "sw" ? "sw-TZ" : "en-TZ", {
-            day: "numeric",
-            month: "short",
-            year: "numeric",
-          }).format(new Date(selectedRate.updatedAt))}{" "}
-          · {t("Base accounting: TZS", "Uhasibu wa msingi: TZS")}
-          <button
-            type="button"
-            onClick={() => open(preferences.currency as ForeignCurrency)}
+          <span className="ks-currency-trigger-mark" aria-hidden="true">
+            {symbols[preferences.currency]}
+          </span>
+          <span className="ks-currency-trigger-copy">
+            <small>{t("Display currency", "Sarafu ya kuonyesha")}</small>
+            <strong>
+              {preferences.currency}
+              <span>
+                {selectedRate
+                  ? `1 = ${formatTzs(selectedRate.tzsPerUnit, locale)}`
+                  : t("Base ledger", "Daftari la msingi")}
+              </span>
+            </strong>
+          </span>
+          <span
+            className={`ks-currency-trigger-chevron ${menuOpen ? "is-open" : ""}`}
           >
-            {t("Edit rate", "Badili kiwango")}
-          </button>
-        </p>
-      )}
+            <Icon name="chevron" size={15} />
+          </span>
+        </button>
+        {menuOpen && (
+          <div
+            className="ks-currency-menu"
+            id="ks-currency-menu"
+            role="dialog"
+            aria-label={t(
+              "Choose display currency",
+              "Chagua sarafu ya kuonyesha",
+            )}
+          >
+            <div className="ks-currency-menu-head">
+              <div>
+                <span>{t("YOUR VIEW", "MWONEKANO WAKO")}</span>
+                <h3>{t("Display currency", "Sarafu ya kuonyesha")}</h3>
+              </div>
+              <button
+                className="ks-icon-button"
+                type="button"
+                aria-label={t("Close currency menu", "Funga menyu ya sarafu")}
+                onClick={() => setMenuOpen(false)}
+              >
+                <Icon name="close" size={15} />
+              </button>
+            </div>
+            <p className="ks-currency-menu-intro">
+              {t(
+                "Change how totals appear. Your TZS ledger and issued records stay unchanged.",
+                "Badili jinsi jumla zinavyoonekana. Daftari la TZS na rekodi zilizotolewa hazibadiliki.",
+              )}
+            </p>
+            <div className="ks-currency-options">
+              {currencies.map((currency) => {
+                const currencyRate =
+                  currency === "TZS" ? null : preferences.rates[currency];
+                const selected = preferences.currency === currency;
+                return (
+                  <button
+                    className={selected ? "is-selected" : ""}
+                    type="button"
+                    key={currency}
+                    aria-pressed={selected}
+                    onClick={() => choose(currency)}
+                  >
+                    <span className="ks-currency-option-symbol">
+                      {symbols[currency]}
+                    </span>
+                    <span className="ks-currency-option-copy">
+                      <strong>
+                        {currency}
+                        <i>
+                          {currency === "TZS"
+                            ? t("Tanzanian shilling", "Shilingi ya Tanzania")
+                            : currency === "USD"
+                              ? t("US dollar", "Dola ya Marekani")
+                              : t("British pound", "Pauni ya Uingereza")}
+                        </i>
+                      </strong>
+                      <small>
+                        {currency === "TZS"
+                          ? t(
+                              "Base accounting currency",
+                              "Sarafu ya msingi ya uhasibu",
+                            )
+                          : currencyRate
+                            ? `${currency} 1 = ${formatTzs(currencyRate.tzsPerUnit, locale)}`
+                            : t(
+                                "Set a display rate",
+                                "Weka kiwango cha kuonyesha",
+                              )}
+                      </small>
+                    </span>
+                    <span className="ks-currency-option-state">
+                      <Icon name={selected ? "check" : "chevron"} size={15} />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="ks-currency-menu-foot">
+              <span>
+                {selectedRate
+                  ? `${t("Rate set", "Kiwango kimewekwa")} ${new Intl.DateTimeFormat(
+                      locale === "sw" ? "sw-TZ" : "en-TZ",
+                      { day: "numeric", month: "short", year: "numeric" },
+                    ).format(new Date(selectedRate.updatedAt))}`
+                  : t("TZS is always available", "TZS inapatikana wakati wote")}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  open(preferences.currency === "GBP" ? "GBP" : "USD")
+                }
+              >
+                <Icon name="settings" size={14} />
+                {t("Manage rates", "Simamia viwango")}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
       {editing && (
         <WorkspaceDialog
           label={t(
@@ -172,9 +283,19 @@ export function CurrencyControl({ locale }: { locale: "en" | "sw" }) {
               setEditing(null);
             }}
           >
-            <span className="ks-eyebrow">
-              {t("Your financial perspective", "Mtazamo wako wa fedha")}
-            </span>
+            <div className="ks-currency-form-head">
+              <span className="ks-eyebrow">
+                {t("Your financial perspective", "Mtazamo wako wa fedha")}
+              </span>
+              <button
+                className="ks-icon-button"
+                type="button"
+                aria-label={t("Close rate editor", "Funga uhariri wa kiwango")}
+                onClick={() => setEditing(null)}
+              >
+                <Icon name="close" size={15} />
+              </button>
+            </div>
             <h2>
               {t(
                 "Choose how you see your hotel.",
@@ -187,6 +308,19 @@ export function CurrencyControl({ locale }: { locale: "en" | "sw" }) {
                 "Tumia kiwango unachopendelea kuona jumla kwa dola au pauni. Chagua sarafu ya malipo na hati kando. Uhasibu wa msingi unabaki TZS; kiasi cha awali cha malipo na sarafu za hati vinahifadhiwa.",
               )}
             </p>
+            <div className="ks-currency-rate-hero" aria-live="polite">
+              <span>{symbols[editing]}</span>
+              <div>
+                <small>
+                  {t("Your display rate", "Kiwango chako cha kuonyesha")}
+                </small>
+                <strong>
+                  {valid
+                    ? `${editing} 1 = ${formatTzs(Number(rate), locale)}`
+                    : `${editing} 1 = —`}
+                </strong>
+              </div>
+            </div>
             <label>
               {t("Currency to configure", "Sarafu ya kuweka kiwango")}
               <select
@@ -216,11 +350,11 @@ export function CurrencyControl({ locale }: { locale: "en" | "sw" }) {
                 step="0.000001"
                 value={rate}
                 onChange={(event) => setRate(event.target.value)}
-                aria-describedby="ks-currency-preview"
+                aria-describedby="ks-currency-guidance"
                 required
               />
             </label>
-            <small id="ks-currency-preview" aria-live="polite">
+            <small id="ks-currency-guidance">
               {valid
                 ? `${editing} 1 = ${formatTzs(Number(rate), locale)}`
                 : t(
