@@ -97,6 +97,82 @@ export async function api<T>(
 }
 function translateError(code: string, sw: boolean) {
   const messages: Record<string, [string, string]> = {
+    provider_not_configured: [
+      "Your administrator needs to configure access for this provider property.",
+      "Msimamizi anahitaji kuweka ufikiaji wa hoteli hii kwa mtoa huduma.",
+    ],
+    save_setup_or_wait_30_seconds: [
+      "Save your setup first, or wait 30 seconds before verifying again.",
+      "Hifadhi mipangilio kwanza, au subiri sekunde 30 kabla ya kuhakiki tena.",
+    ],
+    provider_access_denied: [
+      "Channex denied access. Ask your administrator to check the property-scoped key.",
+      "Channex imekataa ufikiaji. Msimamizi akague ufunguo wa hoteli hii.",
+    ],
+    provider_unreachable: [
+      "Channex could not be reached. Wait a moment and verify again.",
+      "Channex haipatikani. Subiri kidogo kisha uhakiki tena.",
+    ],
+    provider_rate_limited: [
+      "Channex is limiting requests. Wait before verifying again.",
+      "Channex imepunguza maombi. Subiri kabla ya kuhakiki tena.",
+    ],
+    provider_property_mismatch: [
+      "The provider returned a different property. No mapping was accepted.",
+      "Mtoa huduma amerudisha hoteli tofauti. Muunganisho haujakubaliwa.",
+    ],
+    connection_changed: [
+      "The connection changed during verification. Refresh and verify again.",
+      "Muunganisho umebadilika wakati wa uhakiki. Sasisha na uhakiki tena.",
+    ],
+    duplicate_room_mapping: [
+      "Each provider room type can be mapped only once.",
+      "Kila aina ya chumba cha mtoa huduma inaweza kuunganishwa mara moja tu.",
+    ],
+    duplicate_rate_mapping: [
+      "Each provider rate plan can be mapped only once.",
+      "Kila mpango wa bei wa mtoa huduma unaweza kuunganishwa mara moja tu.",
+    ],
+    rate_room_mapping_mismatch: [
+      "Choose a rate plan that belongs to the mapped room type.",
+      "Chagua mpango wa bei wa aina ya chumba iliyounganishwa.",
+    ],
+    provider_rate_currency_mismatch: [
+      "Choose a provider rate plan in TZS to match this hotel's selling rates.",
+      "Chagua mpango wa bei wa TZS unaolingana na bei za hoteli hii.",
+    ],
+    verify_provider_first: [
+      "Verify provider access before saving room mappings.",
+      "Hakiki ufikiaji wa mtoa huduma kabla ya kuhifadhi miunganisho ya vyumba.",
+    ],
+    below_rate_plan_minimum: [
+      "The minimum stay cannot be shorter than the rate plan's minimum.",
+      "Usiku wa chini hauwezi kuwa chini ya kiwango cha mpango wa bei.",
+    ],
+    range_max_90_days: [
+      "Choose a date range of 90 nights or fewer.",
+      "Chagua kipindi cha usiku 90 au chini.",
+    ],
+    invalid_range: [
+      "Choose an end date after the start date.",
+      "Chagua tarehe ya mwisho baada ya tarehe ya kuanza.",
+    ],
+    stop_sell: [
+      "This rate plan is closed for sale on one or more selected nights.",
+      "Mpango huu umefungwa kwa mauzo kwa baadhi ya usiku uliochaguliwa.",
+    ],
+    closed_to_arrival: [
+      "This rate plan does not allow arrivals on the selected date.",
+      "Mpango huu hauruhusu kuwasili katika tarehe iliyochaguliwa.",
+    ],
+    closed_to_departure: [
+      "This rate plan does not allow departures on the selected date.",
+      "Mpango huu hauruhusu kuondoka katika tarehe iliyochaguliwa.",
+    ],
+    maximum_stay: [
+      "The selected stay exceeds this rate plan's maximum length.",
+      "Ukaaji uliochaguliwa unazidi kiwango cha juu cha mpango huu.",
+    ],
     work_incomplete: [
       "Complete the checklist and resolve pending costs first.",
       "Kamilisha orodha na uamue gharama zinazosubiri kwanza.",

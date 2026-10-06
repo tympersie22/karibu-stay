@@ -10,6 +10,11 @@ import {
 test("deep links restore a known workspace page and reject unknown views and identifiers", () => {
   assert.equal(readWorkspaceView({ view: "tasks" }).page, "tasks");
   assert.equal(
+    readWorkspaceView({ view: "operations", section: "channels" })
+      .operationSection,
+    "channels",
+  );
+  assert.equal(
     readWorkspaceView({ view: "operations", section: "reports" })
       .operationSection,
     "reports",

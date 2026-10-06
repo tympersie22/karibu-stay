@@ -225,7 +225,18 @@ const staff = createStaffAccess({
     : null,
   loginUrl: process.env.STAFF_WEB_URL?.replace(/\/$/, ""),
 });
-const channels = createChannels({pool, tx, access, send, json, id, assert, date, audit, ApiError});
+const channels = createChannels({
+  pool,
+  tx,
+  access,
+  send,
+  json,
+  id,
+  assert,
+  date,
+  audit,
+  ApiError,
+});
 async function handle(req, res) {
   const origin = req.headers.origin;
   if (origin) {
@@ -287,7 +298,8 @@ async function handle(req, res) {
   const scope = await access(pool, propertyId, subject, "read");
   if (scope.role === "maintenance" && resource !== "work-orders")
     throw new ApiError(403, "forbidden");
-  if ((await channels(req, res, url, parts, propertyId, subject)) !== false) return;
+  if ((await channels(req, res, url, parts, propertyId, subject)) !== false)
+    return;
   if ((await workspace(req, res, url, parts, propertyId, subject)) !== false)
     return;
   const operation = await hotel.handleStaff(

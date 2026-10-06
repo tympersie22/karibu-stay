@@ -179,6 +179,7 @@ export function ChannelsWeb({
         ),
       );
       setModal(null);
+      setMappingDraft(null);
       void qc.invalidateQueries({ queryKey: ["channels", property.id] });
       void qc.invalidateQueries({
         queryKey: ["channel-inventory", property.id],
