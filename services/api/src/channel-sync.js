@@ -80,15 +80,21 @@ export async function ariValues(db, c, job) {
           add(start, 366) < to ? add(start, 366) : to,
         ),
       );
-    return grid
-      .filter((g) => rms.some((m) => m.room_type === g.room_type))
-      .map((g) => ({
-        property_id: c.external_property_id,
-        room_type_id: rms.find((m) => m.room_type === g.room_type)
-          .external_room_type_id,
-        date: g.date,
-        availability: pending ? 0 : g.available,
-      }));
+    const cells = new Map(
+      grid.map((g) => [`${g.date}:${g.room_type}`, g.available]),
+    );
+    const result = [];
+    for (let date = from; date < to; date = add(date, 1))
+      for (const mapping of rms)
+        result.push({
+          property_id: c.external_property_id,
+          room_type_id: mapping.external_room_type_id,
+          date,
+          availability: pending
+            ? 0
+            : (cells.get(`${date}:${mapping.room_type}`) ?? 0),
+        });
+    return result;
   }
   const plans = (
     await db.query(
@@ -538,9 +544,27 @@ export function createChannelSync({
       )
         return;
       // No two API replicas dispatch concurrently. Recover after an interrupted deployment.
-      await pool.query(
-        "UPDATE channel_jobs SET status=CASE WHEN kind='send_message' THEN 'uncertain' ELSE 'failed' END,error_code='worker_interrupted',completed_at=now() WHERE status='running' AND started_at<now()-interval '5 minutes'",
-      );
+      await transaction(pool, async (db) => {
+        const interrupted = (
+          await db.query(
+            "UPDATE channel_jobs SET status=CASE WHEN kind='send_message' THEN 'uncertain' ELSE 'failed' END,error_code='worker_interrupted',completed_at=now() WHERE status='running' AND started_at<now()-interval '5 minutes' RETURNING *",
+          )
+        ).rows;
+        for (const job of interrupted) {
+          if (job.kind === "send_message")
+            await db.query(
+              "UPDATE channel_messages SET status='uncertain' WHERE id=$1",
+              [job.payload.message_id],
+            );
+          else
+            await db.query("SELECT queue_channel_job($1,$2,$3,$4)", [
+              job.connection_id,
+              job.kind,
+              job.from_date,
+              job.to_date,
+            ]);
+        }
+      });
       const connections = (
         await pool.query(
           "SELECT * FROM channel_connections WHERE sync_enabled AND status='verified'",
@@ -558,11 +582,17 @@ export function createChannelSync({
           Date.now() - Date.parse(c.last_full_sync_at) > 86400000
         )
           await transaction(pool, (db) => full(db, c));
-        if (
-          !c.last_feed_at ||
-          Date.now() - Date.parse(c.last_feed_at) > 15 * 60000
-        )
-          await pool.query("SELECT queue_channel_job($1,'feed')", [c.id]);
+        if (Date.parse(c.next_poll_at) <= Date.now()) {
+          await transaction(pool, async (db) => {
+            await db.query("SELECT queue_channel_job($1,'feed')", [c.id]);
+            if (binding.messagesEnabled)
+              await db.query("SELECT queue_channel_job($1,'messages')", [c.id]);
+            await db.query(
+              "UPDATE channel_connections SET next_poll_at=now()+interval '15 minutes' WHERE id=$1",
+              [c.id],
+            );
+          });
+        }
         if (Date.parse(c.next_dispatch_at) > Date.now()) continue;
         const job = await transaction(pool, async (db) => {
           const j = (

@@ -1,5 +1,6 @@
 ALTER TABLE channel_connections ADD COLUMN sync_enabled boolean NOT NULL DEFAULT false;
 ALTER TABLE channel_connections ADD COLUMN last_feed_at timestamptz;
+ALTER TABLE channel_connections ADD COLUMN next_poll_at timestamptz NOT NULL DEFAULT now();
 ALTER TABLE channel_connections ADD COLUMN last_full_sync_at timestamptz;
 ALTER TABLE channel_connections ADD COLUMN webhook_id uuid;
 ALTER TABLE channel_connections ADD COLUMN last_webhook_at timestamptz;

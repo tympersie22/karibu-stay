@@ -5,6 +5,7 @@ import { createHotelOperations } from "./hotel-operations.js";
 import { createWorkspace } from "./workspace.js";
 import { createStaffAccess } from "./staff-access.js";
 import { settlement, originalAmount } from "./money.js";
+import { createChannelPayments } from "./channel-payments.js";
 import { createChannelSync } from "./channel-sync.js";
 import { createChannels } from "./channels.js";
 
@@ -238,6 +239,18 @@ const channels = createChannels({
   audit,
   ApiError,
 });
+const channelPayments = createChannelPayments({
+  pool,
+  tx,
+  access,
+  send,
+  json,
+  id,
+  assert,
+  choice,
+  amount,
+  ApiError,
+});
 const channelSync = createChannelSync({
   pool,
   access,
@@ -309,6 +322,8 @@ async function handle(req, res) {
   const scope = await access(pool, propertyId, subject, "read");
   if (scope.role === "maintenance" && resource !== "work-orders")
     throw new ApiError(403, "forbidden");
+  if ((await channelPayments(req, res, parts, propertyId, subject)) !== false)
+    return;
   if (
     (await channelSync.handle(req, res, url, parts, propertyId, subject)) !==
     false

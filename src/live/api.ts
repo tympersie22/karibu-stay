@@ -129,6 +129,26 @@ function translateError(code: string, sw: boolean) {
       "This connection has booking history. Contact your administrator before changing properties.",
       "Muunganisho una historia ya nafasi. Wasiliana na msimamizi kabla ya kubadili hoteli.",
     ],
+    payments_not_enabled: [
+      "The hotel’s merchant account is not configured for channel payments.",
+      "Akaunti ya biashara ya hoteli haijawekwa kwa malipo ya njia.",
+    ],
+    payment_pending_review: [
+      "An earlier payment result is unconfirmed. Reconcile it with the provider before another payment.",
+      "Matokeo ya malipo ya awali hayajathibitishwa. Yahakiki na mtoa huduma kabla ya malipo mengine.",
+    ],
+    payment_allocation_required: [
+      "This multi-room booking needs payment allocation review.",
+      "Nafasi hii ya vyumba vingi inahitaji ukaguzi wa mgawanyo wa malipo.",
+    ],
+    payment_collected_by_ota: [
+      "This booking is collected by the OTA. Reconcile its payout instead of charging again.",
+      "Malipo ya nafasi hii yanakusanywa na OTA. Hakiki malipo badala ya kutoza tena.",
+    ],
+    booking_currency_mismatch: [
+      "Use the booking’s original currency for this payment.",
+      "Tumia sarafu ya awali ya nafasi kwa malipo haya.",
+    ],
     provider_not_configured: [
       "Your administrator needs to configure access for this provider property.",
       "Msimamizi anahitaji kuweka ufikiaji wa hoteli hii kwa mtoa huduma.",

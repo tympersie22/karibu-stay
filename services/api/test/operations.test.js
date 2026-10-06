@@ -2054,3 +2054,31 @@ test("reconciliation matches original currency and amount rather than confusing 
     "unmatched",
   );
 });
+
+test("channel sync and provider payment controls retain tenant and role boundaries", async () => {
+  const sync = `/v1/properties/${p1}/channel-sync`;
+  assert.equal((await request(sync, "house_test")).status, 403);
+  assert.equal((await request(sync, "other_test")).status, 404);
+  assert.equal((await request(sync, "owner_test")).status, 200);
+  assert.equal(
+    (await request(`/v1/properties/${p1}/channel-payments`, "house_test"))
+      .status,
+    403,
+  );
+  assert.equal(
+    (await request(`/v1/properties/${p1}/channel-payments`, "finance_test"))
+      .status,
+    200,
+  );
+  assert.equal(
+    (
+      await request(
+        `/v1/properties/${p1}/channel-payments/charge`,
+        "owner_test",
+        "POST",
+        { amount: "10" },
+      )
+    ).status,
+    409,
+  );
+});

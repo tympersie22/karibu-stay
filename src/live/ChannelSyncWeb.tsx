@@ -1,3 +1,4 @@
+import { ChannelPaymentsWeb } from "./ChannelPaymentsWeb";
 import { useState } from "react";
 import { useAuth } from "@clerk/expo";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -69,7 +70,9 @@ export function ChannelSyncWeb({
   const { getToken } = useAuth(),
     qc = useQueryClient();
   const t = (en: string, sw: string) => (locale === "sw" ? sw : en);
-  const [view, setView] = useState<"sync" | "bookings" | "inbox">("sync");
+  const [view, setView] = useState<"sync" | "bookings" | "inbox" | "payments">(
+    "sync",
+  );
   const [filter, setFilter] = useState("all"),
     [search, setSearch] = useState(""),
     [selectedThread, setSelectedThread] = useState<string | null>(null),
@@ -265,7 +268,7 @@ export function ChannelSyncWeb({
         className="ks-sync-segments"
         aria-label={t("Channel desk views", "Sehemu za dawati")}
       >
-        {(["sync", "bookings", "inbox"] as const).map((key) => (
+        {(["sync", "bookings", "inbox", "payments"] as const).map((key) => (
           <button
             key={key}
             aria-pressed={view === key}
@@ -279,7 +282,9 @@ export function ChannelSyncWeb({
               ? t("Sync health", "Hali ya usawazishaji")
               : key === "bookings"
                 ? t("Incoming stays", "Nafasi zinazoingia")
-                : t("Guest inbox", "Ujumbe wa wageni")}
+                : key === "inbox"
+                  ? t("Guest inbox", "Ujumbe wa wageni")
+                  : t("Payments", "Malipo")}
             {key === "bookings" && attention > 0 ? (
               <span>{attention}</span>
             ) : null}
@@ -569,6 +574,14 @@ export function ChannelSyncWeb({
             ))
           )}
         </>
+      ) : null}
+      {view === "payments" ? (
+        <ChannelPaymentsWeb
+          base={base}
+          propertyId={propertyId}
+          locale={locale}
+          bookings={s.bookings}
+        />
       ) : null}
       {view === "inbox" ? (
         <>

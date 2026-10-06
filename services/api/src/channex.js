@@ -122,6 +122,30 @@ export function createChannex(binding, fetcher = fetch) {
     return row;
   };
   return {
+    async payment(kind, bookingId, payload) {
+      if (!["charge", "refund"].includes(kind))
+        throw new ChannelProviderError("invalid_payment_action");
+      const response = await request(
+        `bookings/${encodeURIComponent(bookingId)}/${kind}_payment`,
+        {},
+        payload,
+      );
+      if (response.success !== true || !response.data?.attributes)
+        throw new ChannelProviderError("payment_unconfirmed");
+      const a = response.data.attributes;
+      return {
+        id: response.data.id,
+        currency: a.currency,
+        status: a.status,
+        transactions: (a.transactions || []).map((t) => ({
+          id: t.id,
+          type: t.type,
+          currency: t.currency,
+          amount: t.amount,
+          inserted_at: t.inserted_at,
+        })),
+      };
+    },
     async publish(kind, values) {
       if (
         !["availability", "restrictions"].includes(kind) ||

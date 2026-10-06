@@ -75,6 +75,11 @@ export function validateBooking(b) {
     throw new Error("booking_status_review");
   if (b.currency !== "TZS") throw new Error("booking_currency_review");
   if (!b.rooms.length) throw new Error("booking_rooms_missing");
+  if (
+    b.customer.name.trim().length < 2 ||
+    (b.customer.email && b.customer.email.trim().length < 3)
+  )
+    throw new Error("booking_guest_review");
   let total = 0;
   for (const room of b.rooms) {
     if (!room.room_type_id || !room.rate_plan_id)
@@ -99,12 +104,18 @@ export function validateBooking(b) {
     throw new Error("booking_amount_review");
 }
 export async function saveRevision(db, connection, row) {
-  const b = normalizeRevision(row, connection.external_property_id);
+  let b = normalizeRevision(row, connection.external_property_id);
   await db.query(
     `INSERT INTO channel_revisions(connection_id,revision_id,booking_id,provider_created_at,payload)
     VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
     [connection.id, b.revision_id, b.booking_id, b.inserted_at, b],
   );
+  b = (
+    await db.query(
+      "SELECT payload FROM channel_revisions WHERE connection_id=$1 AND revision_id=$2",
+      [connection.id, b.revision_id],
+    )
+  ).rows[0].payload;
   const prior = (
     await db.query(
       "SELECT * FROM channel_bookings WHERE connection_id=$1 AND booking_id=$2 FOR UPDATE",

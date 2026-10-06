@@ -10,7 +10,7 @@
     "start": "node src/server.js",
     "db:migrate": "node src/migrate.js",
     "db:bootstrap": "node src/bootstrap.js",
-    "check": "node --check src/money.js && node --check src/server.js && node --check src/hotel-operations.js && node --check src/workspace.js && node --check src/staff-access.js && node --check src/reference-hotel.js && node --check src/migrate.js && node --check src/bootstrap.js && node --check test/operations.test.js && node --check test/money.test.js && node --check src/channels.js && node --check src/channel-domain.js && node --check src/channex.js && node --check test/channels.test.js && node --check src/channel-sync.js && node --check src/channel-intake.js",
+    "check": "node --check src/money.js && node --check src/server.js && node --check src/hotel-operations.js && node --check src/workspace.js && node --check src/staff-access.js && node --check src/reference-hotel.js && node --check src/migrate.js && node --check src/bootstrap.js && node --check test/operations.test.js && node --check test/money.test.js && node --check src/channels.js && node --check src/channel-domain.js && node --check src/channex.js && node --check test/channels.test.js && node --check src/channel-sync.js && node --check src/channel-intake.js && node --check src/channel-payments.js",
     "test:integration": "node --test test/*.test.js"
   },
   "dependencies": {

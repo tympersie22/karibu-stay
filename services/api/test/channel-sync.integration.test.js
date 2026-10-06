@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { createChannelSync, ariValues } from "../src/channel-sync.js";
+import { createChannelPayments } from "../src/channel-payments.js";
 import { saveRevision } from "../src/channel-intake.js";
 import { ChannelProviderError } from "../src/channex.js";
 if (!/karibu_ops_test_/.test(process.env.DATABASE_URL || ""))
@@ -367,4 +368,139 @@ test("webhook rejects forgery and cross-property payloads, deduplicates valid si
   );
   req.body.property_id = randomUUID();
   await assert.rejects(sync.webhook(req, {}, url), /property_mismatch/);
+});
+
+test("merchant payments require verified outcomes, preserve ledger idempotency and hold unknown results", async () => {
+  const b = (
+    await pool.query(
+      "SELECT * FROM channel_bookings WHERE connection_id=$1 AND state='imported' LIMIT 1",
+      [c.id],
+    )
+  ).rows[0];
+  const bindings = JSON.parse(process.env.CHANNEX_BINDINGS_JSON);
+  bindings[c.property_id].paymentsEnabled = true;
+  bindings[c.property_id].paymentProviderId = randomUUID();
+  process.env.CHANNEX_BINDINGS_JSON = JSON.stringify(bindings);
+  class ApiError extends Error {
+    constructor(status, code) {
+      super(code);
+      this.status = status;
+    }
+  }
+  const assertion = (v, code = "invalid") => {
+    if (!v) throw new ApiError(400, code);
+  };
+  let calls = 0,
+    fail = false;
+  const remotePayment = randomUUID();
+  const provider = {
+    payment: async (kind, bookingId, payload) => {
+      calls++;
+      if (fail) throw new ChannelProviderError("provider_unreachable", true);
+      return {
+        id: remotePayment,
+        currency: "TZS",
+        status: kind === "charge" ? "charged" : "refunded",
+        transactions: [
+          {
+            id: randomUUID(),
+            type: kind,
+            currency: "TZS",
+            amount: payload.amount,
+            inserted_at: new Date().toISOString(),
+          },
+        ],
+      };
+    },
+  };
+  const handle = createChannelPayments({
+    pool,
+    tx,
+    access: async () => {},
+    send: (_res, status, body) => ({ status, body }),
+    json: async (r) => r.body,
+    id: (v) => v,
+    assert: assertion,
+    choice: (v, options) => {
+      assertion(options.includes(v));
+      return v;
+    },
+    amount: (v) => {
+      assertion(Number.isSafeInteger(v) && v > 0);
+      return v;
+    },
+    ApiError,
+    providerFactory: () => provider,
+  });
+  const request = {
+    method: "POST",
+    headers: { "idempotency-key": randomUUID() },
+    body: {
+      booking_id: b.id,
+      amount: "100000",
+      currency: "TZS",
+      reason: "Synthetic CI payment",
+    },
+  };
+  const path = [
+    "v1",
+    "properties",
+    c.property_id,
+    "channel-payments",
+    "charge",
+  ];
+  const charge = (await handle(request, {}, path, c.property_id, "owner-test"))
+    .body.operation;
+  assert.equal(charge.status, "succeeded");
+  assert.ok(charge.ledger_entry_id);
+  const replay = (await handle(request, {}, path, c.property_id, "owner-test"))
+    .body.operation;
+  assert.equal(replay.id, charge.id);
+  assert.equal(calls, 1);
+  request.headers["idempotency-key"] = randomUUID();
+  request.body = {
+    payment_id: charge.id,
+    amount: "40000",
+    reason: "Synthetic partial refund",
+  };
+  path[4] = "refund";
+  const refund = (await handle(request, {}, path, c.property_id, "owner-test"))
+    .body.operation;
+  assert.equal(refund.status, "succeeded");
+  assert.equal(
+    (
+      await pool.query("SELECT amount_tzs FROM folio_entries WHERE id=$1", [
+        refund.ledger_entry_id,
+      ])
+    ).rows[0].amount_tzs,
+    "40000",
+  );
+  request.headers["idempotency-key"] = randomUUID();
+  request.body.amount = "70000";
+  await assert.rejects(
+    handle(request, {}, path, c.property_id, "owner-test"),
+    /refund_exceeds_payment/,
+  );
+  assert.equal(calls, 2);
+  fail = true;
+  request.headers["idempotency-key"] = randomUUID();
+  request.body = {
+    booking_id: b.id,
+    amount: "10000",
+    currency: "TZS",
+    reason: "Synthetic unknown outcome",
+  };
+  path[4] = "charge";
+  const unknown = (await handle(request, {}, path, c.property_id, "owner-test"))
+    .body.operation;
+  assert.equal(unknown.status, "uncertain");
+  assert.equal(unknown.ledger_entry_id, null);
+  await handle(request, {}, path, c.property_id, "owner-test");
+  assert.equal(calls, 3);
+  request.headers["idempotency-key"] = randomUUID();
+  await assert.rejects(
+    handle(request, {}, path, c.property_id, "owner-test"),
+    /payment_pending_review/,
+  );
+  assert.equal(calls, 3);
 });
