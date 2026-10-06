@@ -37,3 +37,40 @@ The Quiet Stay is a fictional reference hotel. Its Channex staging property and 
 Pure tests cover date boundaries, sellable inventory, selling rules, credential binding, sanitized provider failures, pagination and honest readiness. Hosted PostgreSQL integration tests cover access roles, cross-property isolation, mapping validation/reset, quote enforcement, inventory checkout boundaries, and reporting range totals. Use the hosted signed-in staff application to verify the user flows; do not treat test fixtures as proof of live channel synchronization.
 
 References: [Channex PMS integration](https://docs.channex.io/guides/pms-integration-guide), [API reference](https://docs.channex.io/api-v.1-documentation/api-reference), [certification](https://docs.channex.io/api-v.1-documentation/pms-certification-tests), [Booking.com connectivity](https://developers.booking.com/connectivity/docs).
+
+## Synchronization engine (October 2026)
+
+The `channel-sync` service runs inside the API process when `CHANNEL_WORKER_ENABLED=true`; it does not add another Railway service. A PostgreSQL advisory lock permits one dispatcher across API replicas. Database triggers place reservation, room, maintenance, rate and selling-rule changes into a transactional outbox. Queued ranges coalesce; ARI dispatches are separated by at least four seconds per property. Initial/daily refreshes cover 500 days in one availability request and one restrictions request. A provider HTTP 200 with warnings is treated as a partial rejection, not success. Channex task IDs are retained in delivery history.
+
+Transient errors back off (30 seconds through one hour, eight attempts), with failed deliveries available for explicit retry. Restart recovery requeues idempotent work. Message delivery with an ambiguous outcome is held for review instead of resent. Rebuilding ARI from current hotel state prevents an older retried payload from overwriting newer inventory.
+
+Booking webhooks use a long property-bound shared secret in `X-Channex-Webhook-Secret` (Channex currently does not sign payloads). The callback compares secrets in constant time, validates the remote property and deduplicates event fingerprints. It durably queues work before returning 200. A 15-minute feed check recovers missed signals. Booking revisions use a strict allowlist that excludes card guarantees and arbitrary provider metadata. They commit before acknowledgement. Duplicate and older revisions cannot recreate stays.
+
+New and modified unpaid, unoccupied bookings allocate mapped physical rooms in one transaction. Replacements preserve immutable night and accounting history and reverse superseded room charges. Conflicts, unmapped rooms/rates, non-TZS booking prices, mismatched totals, and occupied/financially active stays enter the Incoming stays review list. All channel sales close conservatively while any booking needs attention. Cancellations release eligible rooms but retain the folio for cancellation-fee/refund review; an OTA-collected marker never becomes a recorded payment.
+
+Guest conversations are fetched from Channex after the Messages app is installed and `messagesEnabled:true` is set for the property binding. Sending requires an explicit staff action and a local idempotency key. No automatic guest messaging is configured. Attachments remain in Channex; this version imports text and an attachment notice.
+
+### Server-only configuration
+
+Add to the existing, exact-property `CHANNEX_BINDINGS_JSON` binding:
+
+- `webhookSecret`: at least 32 random characters, unique to this environment/property.
+- `messagesEnabled`: true only after Messages is installed for that property.
+- `certified`: true only after Channex grants production certification; the browser cannot change this flag.
+- `paymentsEnabled` and `paymentProviderId`: only after an approved merchant account and Channex Payments configuration have been verified. Never place any of these in EXPO_PUBLIC variables.
+
+Set `CHANNEX_CALLBACK_ORIGIN` to the API HTTPS origin. Use **Channels → Sync & inbox → Register webhook**, then enable the reference-property synchronization. Production bindings require certification; staging bindings require a reference property. Pause before changing mappings. A connection with booking history cannot be repointed to another remote hotel.
+
+### Payments
+
+The server supports Channex card charges and refunds for mapped single-room bookings through an approved hotel merchant provider. Card details stay with Channex. Each operation is persisted before submission; repeated browser requests replay its result. A confirmed provider transaction creates exactly one ledger entry. Refunds preserve the original payment currency and exchange rate and are capped by confirmed refunds already in the ledger. Unknown outcomes block another payment on the affected stay until reconciliation. There is deliberately no automatic retry for an ambiguous charge/refund.
+
+An approved provider is still required. The staging test property currently has no merchant connection, so live charge/refund controls remain disabled. Multi-room payment allocation, non-TZS OTA booking conversion, attachment transfer, and resolution of ambiguous merchant results need a dedicated follow-up flow; these cases are visible rather than silently processed.
+
+### Deployment / rollback
+
+Migrations 009 and 010 are additive. Deploy through hosted CI after PostgreSQL integration tests pass. Enable the worker only on the API server. For rollback, pause synchronization or set `CHANNEL_WORKER_ENABLED=false` before reverting the API deployment. Keep the additive tables and immutable financial history; never delete migrations from an environment where their hashes are recorded. Pending idempotent deliveries resume after the next verified deployment. Review any interrupted message/payment with its provider before resending.
+
+### Certification evidence
+
+Evidence must come from the actual hotel controls, not a synthetic certification-only sender: modify inventory/rates, capture accepted Channex task IDs, create/modify/cancel a provider booking, and show revision storage/acknowledgement and resulting PMS stays. Hosted tests additionally cover duplicate/out-of-order revisions, rollback, conflicts, forged/cross-property webhooks, throttling and merchant idempotency. Channex still requires its own certification review and production credentials; an accepted staging ARI request is not proof of Booking.com/Airbnb activation.

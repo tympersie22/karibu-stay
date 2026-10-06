@@ -504,3 +504,99 @@ test("merchant payments require verified outcomes, preserve ledger idempotency a
   );
   assert.equal(calls, 3);
 });
+
+test("restarts recover inventory; guest-message throttling retries but ambiguous sends do not", async () => {
+  await pool.query(
+    "UPDATE channel_jobs SET status='succeeded' WHERE connection_id=$1 AND status IN ('queued','running')",
+    [c.id],
+  );
+  const interrupted = (
+    await pool.query(
+      "INSERT INTO channel_jobs(connection_id,kind,status,started_at,from_date,to_date) VALUES($1,'availability','running',now()-interval '10 minutes',$2,$3) RETURNING id",
+      [c.id, arrival, departure],
+    )
+  ).rows[0];
+  const provider = { publish: async () => [randomUUID()] };
+  const sync = createChannelSync({ pool, providerFactory: () => provider });
+  await sync.tick();
+  assert.equal(
+    (
+      await pool.query("SELECT status FROM channel_jobs WHERE id=$1", [
+        interrupted.id,
+      ])
+    ).rows[0].status,
+    "failed",
+  );
+  assert.equal(
+    (
+      await pool.query(
+        "SELECT 1 FROM channel_jobs WHERE connection_id=$1 AND kind='availability' AND status='queued'",
+        [c.id],
+      )
+    ).rowCount,
+    1,
+  );
+  await pool.query(
+    "UPDATE channel_jobs SET status='succeeded' WHERE connection_id=$1 AND status='queued'",
+    [c.id],
+  );
+  const t = (
+    await pool.query(
+      "INSERT INTO channel_threads(connection_id,external_id,title,provider) VALUES($1,$2,'Synthetic thread','Offline') RETURNING id",
+      [c.id, randomUUID()],
+    )
+  ).rows[0];
+  const message = (
+    await pool.query(
+      "INSERT INTO channel_messages(thread_id,direction,body,status) VALUES($1,'property','Synthetic test','queued') RETURNING id",
+      [t.id],
+    )
+  ).rows[0];
+  const job = (
+    await pool.query(
+      "INSERT INTO channel_jobs(connection_id,kind,payload) VALUES($1,'send_message',$2) RETURNING id",
+      [c.id, { thread_id: t.id, message_id: message.id }],
+    )
+  ).rows[0];
+  const bindings = JSON.parse(process.env.CHANNEX_BINDINGS_JSON);
+  bindings[c.property_id].messagesEnabled = true;
+  process.env.CHANNEX_BINDINGS_JSON = JSON.stringify(bindings);
+  provider.sendMessage = async () => {
+    throw new ChannelProviderError("provider_rate_limited", true);
+  };
+  await pool.query(
+    "UPDATE channel_connections SET next_dispatch_at=now() WHERE id=$1",
+    [c.id],
+  );
+  await sync.tick();
+  assert.equal(
+    (await pool.query("SELECT status FROM channel_jobs WHERE id=$1", [job.id]))
+      .rows[0].status,
+    "queued",
+  );
+  provider.sendMessage = async () => {
+    throw new ChannelProviderError("provider_unreachable", true);
+  };
+  await pool.query("UPDATE channel_jobs SET available_at=now() WHERE id=$1", [
+    job.id,
+  ]);
+  await pool.query(
+    "UPDATE channel_connections SET next_dispatch_at=now() WHERE id=$1",
+    [c.id],
+  );
+  await sync.tick();
+  assert.equal(
+    (await pool.query("SELECT status FROM channel_jobs WHERE id=$1", [job.id]))
+      .rows[0].status,
+    "uncertain",
+  );
+  assert.equal(
+    (
+      await pool.query("SELECT status FROM channel_messages WHERE id=$1", [
+        message.id,
+      ])
+    ).rows[0].status,
+    "uncertain",
+  );
+  await sync.stop();
+});

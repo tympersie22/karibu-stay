@@ -679,11 +679,20 @@ export function createChannelSync({
                 [c.id, job.kind, job.attempts, retryDelay(job.attempts)],
               );
             }
-            if (job.kind === "send_message")
+            if (job.kind === "send_message") {
+              if (retry)
+                await db.query(
+                  "UPDATE channel_jobs SET status='queued',completed_at=NULL,available_at=now()+$2*interval '1 second' WHERE id=$1",
+                  [job.id, retryDelay(job.attempts)],
+                );
               await db.query(
                 "UPDATE channel_messages SET status=$2 WHERE id=$1",
-                [job.payload.message_id, uncertain ? "uncertain" : "failed"],
+                [
+                  job.payload.message_id,
+                  uncertain ? "uncertain" : retry ? "queued" : "failed",
+                ],
               );
+            }
           });
         }
       }
