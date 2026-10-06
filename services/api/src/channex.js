@@ -1,9 +1,10 @@
-// Strictly read-only adapter for property verification and mapping discovery.
+// Property-bound Channex adapter. Provider bodies and keys never escape through errors.
 // Keys are bound server-side to one local + remote property and never sent to the browser.
 export class ChannelProviderError extends Error {
-  constructor(code) {
+  constructor(code, retryable = false) {
     super(code);
     this.code = code;
+    this.retryable = retryable;
   }
 }
 export function bindingFor(
@@ -33,7 +34,7 @@ export function createChannex(binding, fetcher = fetch) {
     binding.environment === "production"
       ? "https://app.channex.io"
       : "https://staging.channex.io";
-  async function get(path, params = {}) {
+  async function request(path, params = {}, payload) {
     const url = new URL(`/api/v1/${path}`, origin);
     Object.entries(params).forEach(([k, v]) =>
       url.searchParams.set(k, String(v)),
@@ -41,12 +42,21 @@ export function createChannex(binding, fetcher = fetch) {
     let response;
     try {
       response = await fetcher(url, {
-        headers: { "user-api-key": binding.apiKey, accept: "application/json" },
+        headers: {
+          "user-api-key": binding.apiKey,
+          accept: "application/json",
+          ...(payload !== undefined
+            ? { "content-type": "application/json" }
+            : {}),
+        },
+        ...(payload !== undefined
+          ? { method: "POST", body: JSON.stringify(payload) }
+          : {}),
         redirect: "error",
         signal: AbortSignal.timeout(10000),
       });
     } catch {
-      throw new ChannelProviderError("provider_unreachable");
+      throw new ChannelProviderError("provider_unreachable", true);
     }
     if (!response.ok)
       throw new ChannelProviderError(
@@ -55,6 +65,7 @@ export function createChannex(binding, fetcher = fetch) {
           : [401, 403].includes(response.status)
             ? "provider_access_denied"
             : "provider_request_failed",
+        response.status === 429 || response.status >= 500,
       );
     // Never propagate provider response bodies; they can contain credential or guest details.
     let body;
@@ -63,10 +74,11 @@ export function createChannex(binding, fetcher = fetch) {
     } catch {
       throw new ChannelProviderError("provider_invalid_response");
     }
-    if (!body || body.errors || !body.data)
+    if (!body || body.errors)
       throw new ChannelProviderError("provider_invalid_response");
     return body;
   }
+  const get = (path, params) => request(path, params);
   async function list(resource) {
     const results = [];
     for (let page = 1; page <= 20; page++) {
@@ -102,7 +114,108 @@ export function createChannex(binding, fetcher = fetch) {
     }
     throw new ChannelProviderError("provider_catalog_too_large");
   }
+  const scoped = (row) => {
+    const property =
+      row?.attributes?.property_id ?? row?.relationships?.property?.data?.id;
+    if (property !== binding.propertyId)
+      throw new ChannelProviderError("provider_property_mismatch");
+    return row;
+  };
   return {
+    async publish(kind, values) {
+      if (
+        !["availability", "restrictions"].includes(kind) ||
+        !values.length ||
+        values.some((v) => v.property_id !== binding.propertyId)
+      )
+        throw new ChannelProviderError("provider_property_mismatch");
+      const result = await request(kind, {}, { values });
+      if (
+        result.meta?.warnings?.length ||
+        !Array.isArray(result.data) ||
+        !result.data.length
+      )
+        throw new ChannelProviderError("provider_partial_rejection");
+      return result.data.map((task) => task.id);
+    },
+    async feed() {
+      const result = await get("booking_revisions/feed", {
+        "filter[property_id]": binding.propertyId,
+        "order[inserted_at]": "asc",
+        "pagination[limit]": 100,
+      });
+      if (!Array.isArray(result.data))
+        throw new ChannelProviderError("provider_invalid_response");
+      return result.data.map(scoped);
+    },
+    async acknowledge(revisionId) {
+      await request(
+        `booking_revisions/${encodeURIComponent(revisionId)}/ack`,
+        {},
+        {},
+      );
+    },
+    async webhooks() {
+      const result = await get("webhooks", { "pagination[limit]": 100 });
+      return (result.data || []).filter(
+        (row) =>
+          (row.attributes?.property_id ??
+            row.relationships?.property?.data?.id) === binding.propertyId,
+      );
+    },
+    async registerWebhook(callback, secret) {
+      const existing = (await this.webhooks()).find(
+        (row) =>
+          row.attributes.callback_url === callback &&
+          row.attributes.is_active &&
+          row.attributes.headers?.["X-Channex-Webhook-Secret"] === secret,
+      );
+      if (existing) return existing.id;
+      const result = await request(
+        "webhooks",
+        {},
+        {
+          webhook: {
+            property_id: binding.propertyId,
+            callback_url: callback,
+            event_mask: "booking;message;sync_error",
+            send_data: false,
+            is_active: true,
+            headers: { "X-Channex-Webhook-Secret": secret },
+          },
+        },
+      );
+      return result.data.id;
+    },
+    async threads(page = 1) {
+      const result = await get("message_threads", {
+        "filter[property_id]": binding.propertyId,
+        "pagination[page]": page,
+        "pagination[limit]": 100,
+      });
+      if (!Array.isArray(result.data))
+        throw new ChannelProviderError("provider_invalid_response");
+      return result.data.map(scoped);
+    },
+    async messages(threadId, page = 1) {
+      const result = await get(
+        `message_threads/${encodeURIComponent(threadId)}/messages`,
+        { "pagination[page]": page, "pagination[limit]": 100 },
+      );
+      if (!Array.isArray(result.data))
+        throw new ChannelProviderError("provider_invalid_response");
+      return result.data;
+    },
+    async sendMessage(threadId, message) {
+      const result = await request(
+        `message_threads/${encodeURIComponent(threadId)}/messages`,
+        {},
+        { message: { message } },
+      );
+      if (!result.data?.id)
+        throw new ChannelProviderError("provider_invalid_response");
+      return result.data.id;
+    },
     async catalog() {
       const property = await get(
         `properties/${encodeURIComponent(binding.propertyId)}`,

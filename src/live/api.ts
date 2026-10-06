@@ -97,6 +97,38 @@ export async function api<T>(
 }
 function translateError(code: string, sw: boolean) {
   const messages: Record<string, [string, string]> = {
+    pause_sync_before_mapping: [
+      "Pause synchronization before editing the connection or mappings.",
+      "Sitisha usawazishaji kabla ya kuhariri muunganisho.",
+    ],
+    complete_mapping_first: [
+      "Map every room type and active rate plan first.",
+      "Unganisha aina zote za vyumba na mipango ya bei kwanza.",
+    ],
+    provider_certification_required: [
+      "Channex production certification is still required.",
+      "Uthibitisho wa Channex wa matumizi halisi bado unahitajika.",
+    ],
+    reference_property_required: [
+      "Test synchronization is limited to reference properties.",
+      "Usawazishaji wa majaribio ni kwa hoteli za mfano pekee.",
+    ],
+    webhook_not_configured: [
+      "The administrator must configure the server callback and secret first.",
+      "Msimamizi lazima aweke njia ya arifa na siri kwenye seva kwanza.",
+    ],
+    sync_paused: [
+      "Enable synchronization before queuing an update.",
+      "Washa usawazishaji kabla ya kupanga sasisho.",
+    ],
+    messages_not_enabled: [
+      "Channex messaging has not been activated for this property.",
+      "Ujumbe wa Channex haujawashwa kwa hoteli hii.",
+    ],
+    connection_has_booking_history: [
+      "This connection has booking history. Contact your administrator before changing properties.",
+      "Muunganisho una historia ya nafasi. Wasiliana na msimamizi kabla ya kubadili hoteli.",
+    ],
     provider_not_configured: [
       "Your administrator needs to configure access for this provider property.",
       "Msimamizi anahitaji kuweka ufikiaji wa hoteli hii kwa mtoa huduma.",

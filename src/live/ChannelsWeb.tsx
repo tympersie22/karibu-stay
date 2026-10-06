@@ -7,6 +7,7 @@ import { WorkspaceIcon as Icon } from "./WorkspaceIcon";
 import { useDisplayMoney } from "./DisplayCurrency";
 import { toCsv } from "./csv";
 import "./channels.css";
+import { ChannelSyncWeb } from "./ChannelSyncWeb";
 
 type Plan = {
   id: string;
@@ -137,7 +138,7 @@ export function ChannelsWeb({
     { getToken } = useAuth(),
     qc = useQueryClient();
   const [tab, setTab] = useState<
-    "overview" | "inventory" | "mapping" | "performance" | "activity"
+    "overview" | "inventory" | "mapping" | "performance" | "activity" | "sync"
   >("overview");
   const [modal, setModal] = useState<"setup" | "rules" | null>(null);
   const [from, setFrom] = useState(today()),
@@ -245,8 +246,8 @@ export function ChannelsWeb({
       "Unganisha mipango ya TZS. Sarafu nyingine za kuuza zinahitaji toleo jingine.",
     ),
     certification: t(
-      "Booking intake, retries and provider certification are required before activation.",
-      "Upokeaji wa nafasi, majaribio ya kurudia na uthibitisho vinahitajika kabla ya kuwasha.",
+      "Complete provider certification before activating real OTA connections.",
+      "Kamilisha uthibitisho wa mtoa huduma kabla ya kuwasha OTA halisi.",
     ),
   };
   const eventText: Record<string, string> = {
@@ -291,6 +292,7 @@ export function ChannelsWeb({
     }).format(new Date(d));
   const tabs = [
     ["overview", t("Connections", "Miunganisho")],
+    ["sync", t("Sync & inbox", "Usawazishaji na ujumbe")],
     ["inventory", t("Inventory & rules", "Vyumba na masharti")],
     ["mapping", t("Room mapping", "Kuunganisha vyumba")],
     ["performance", t("Performance", "Utendaji")],
@@ -371,6 +373,13 @@ export function ChannelsWeb({
       )}
       {s && (
         <div className="ks-channel-content" key={tab}>
+          {tab === "sync" && (
+            <ChannelSyncWeb
+              base={base}
+              propertyId={property.id}
+              locale={locale}
+            />
+          )}
           {tab === "overview" && (
             <>
               <section className="ks-channel-hero">
@@ -378,8 +387,8 @@ export function ChannelsWeb({
                   <span className="ks-channel-status">
                     <span />
                     {t(
-                      "PREPARATION · NO LIVE OTA SYNC",
-                      "MAANDALIZI · HAKUNA USAWAZISHAJI WA OTA",
+                      "CHANNEX · CONNECTION WORKSPACE",
+                      "CHANNEX · SEHEMU YA MIUNGANISHO",
                     )}
                   </span>
                   <h2>

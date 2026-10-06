@@ -86,6 +86,19 @@ export function createChannels({
     if (parts[3] !== "channels") return false;
     await access(pool, propertyId, subject, "manage");
     const action = parts[4];
+    if (
+      req.method === "POST" &&
+      (parts.length === 4 || action === "mappings")
+    ) {
+      const busy = (
+        await pool.query(
+          `SELECT 1 FROM channel_connections c WHERE c.property_id=$1 AND
+        (c.sync_enabled OR EXISTS(SELECT 1 FROM channel_jobs j WHERE j.connection_id=c.id AND j.status='running'))`,
+          [propertyId],
+        )
+      ).rowCount;
+      if (busy) throw new ApiError(409, "pause_sync_before_mapping");
+    }
     if (req.method === "GET" && parts.length === 4) {
       const state = await data(pool, propertyId);
       const events = (
@@ -140,6 +153,18 @@ export function createChannels({
           (prior.external_property_id !== external ||
             prior.environment !== body.environment);
         if (changed) {
+          const history = (
+            await db.query(
+              "SELECT 1 FROM channel_revisions WHERE connection_id=$1 LIMIT 1",
+              [prior.id],
+            )
+          ).rowCount;
+          if (history)
+            throw new ApiError(409, "connection_has_booking_history");
+          await db.query(
+            "UPDATE channel_jobs SET status='failed',error_code='connection_changed' WHERE connection_id=$1 AND status='queued'",
+            [prior.id],
+          );
           await db.query(
             "DELETE FROM channel_rate_mappings WHERE connection_id=$1",
             [prior.id],

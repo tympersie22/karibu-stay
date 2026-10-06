@@ -659,3 +659,406 @@
     animation: none;
   }
 }
+
+.ks-sync {
+  color: var(--ks-ink);
+}
+.ks-sync-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  margin: 8px 0 24px;
+}
+.ks-sync-head h2 {
+  font-size: clamp(23px, 2.6vw, 32px);
+  line-height: 1.2;
+  letter-spacing: -0.8px;
+  margin: 12px 0;
+}
+.ks-sync-head p,
+.ks-sync-controls p {
+  color: var(--ks-muted);
+  font-size: 13px;
+  line-height: 1.7;
+  max-width: 620px;
+  margin: 6px 0;
+}
+.ks-sync-badge {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 650;
+  padding: 9px 12px;
+  border: 1px solid var(--ks-line);
+  border-radius: 24px;
+}
+.ks-sync-badge[data-active="true"] {
+  background: var(--ks-soft);
+  color: var(--ks-accent);
+}
+.ks-sync-segments {
+  display: flex;
+  gap: 4px;
+  width: max-content;
+  max-width: 100%;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--ks-soft);
+  margin: 0 0 28px;
+  overflow: auto;
+}
+.ks-sync-segments button {
+  border: 0;
+  border-radius: 9px;
+  min-height: 44px;
+  padding: 10px 18px;
+  white-space: nowrap;
+  color: var(--ks-muted);
+  background: transparent;
+  font: 600 12px inherit;
+  transition:
+    background 130ms,
+    color 130ms;
+}
+.ks-sync-segments button[aria-pressed="true"] {
+  background: var(--ks-card);
+  color: var(--ks-ink);
+  box-shadow: 0 1px 3px #00000009;
+}
+.ks-sync-segments button span {
+  margin-left: 8px;
+}
+.ks-sync-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--ks-line);
+  border-radius: 16px;
+  background: var(--ks-card);
+  margin-bottom: 24px;
+}
+.ks-sync-summary > div {
+  padding: 24px;
+  border-right: 1px solid var(--ks-line);
+}
+.ks-sync-summary > div:last-child {
+  border: 0;
+}
+.ks-sync-summary span,
+.ks-sync-summary strong {
+  display: block;
+}
+.ks-sync-summary span {
+  font-size: 11px;
+  color: var(--ks-muted);
+  margin-bottom: 12px;
+}
+.ks-sync-summary strong {
+  font-size: 18px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.ks-sync-summary small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ks-muted);
+}
+.ks-sync-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  border-bottom: 1px solid var(--ks-line);
+  padding: 22px 0;
+}
+.ks-sync h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+.ks-sync-controls button {
+  flex-shrink: 0;
+}
+.ks-sync-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin: 32px 0 18px;
+  flex-wrap: wrap;
+}
+.ks-sync-toolbar > div {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.ks-sync input,
+.ks-sync textarea,
+.ks-sync select {
+  border: 1px solid var(--ks-line);
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--ks-card);
+  color: var(--ks-ink);
+  font: inherit;
+  font-size: 13px;
+  min-height: 44px;
+  max-width: 100%;
+}
+.ks-sync-toolbar input {
+  width: 320px;
+}
+.ks-sync-job,
+.ks-sync-booking {
+  border-bottom: 1px solid var(--ks-line);
+}
+.ks-sync summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  list-style: none;
+  cursor: pointer;
+  padding: 18px 8px;
+  min-height: 70px;
+  border-radius: 10px;
+  transition: background 130ms;
+}
+.ks-sync summary::-webkit-details-marker {
+  display: none;
+}
+.ks-sync summary:hover {
+  background: var(--ks-soft);
+}
+.ks-sync summary > div {
+  flex: 1;
+  min-width: 0;
+}
+.ks-sync summary strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ks-sync summary small {
+  display: block;
+  font-size: 11px;
+  color: var(--ks-muted);
+  margin-top: 7px;
+  overflow-wrap: anywhere;
+}
+.ks-sync-result {
+  font-size: 11px;
+  color: var(--ks-muted);
+  text-align: right;
+}
+.ks-sync-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ks-line);
+  flex-shrink: 0;
+}
+.ks-sync-dot[data-state="succeeded"] {
+  background: var(--ks-accent);
+}
+.ks-sync-dot[data-state="failed"],
+.ks-sync-dot[data-state="uncertain"] {
+  background: var(--ks-muted);
+  outline: 3px solid var(--ks-line);
+}
+.ks-sync-dot[data-state="running"] {
+  background: var(--ks-accent);
+  animation: ks-sync-pulse 1s ease-out infinite;
+}
+.ks-sync-job-detail {
+  margin: 0 8px 20px 32px;
+  font-size: 12px;
+  line-height: 1.8;
+  animation: ks-sync-reveal 160ms ease-out;
+}
+.ks-sync-job-detail code {
+  overflow-wrap: anywhere;
+}
+.ks-sync-empty {
+  min-height: 270px;
+  padding: 56px 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  border: 1px solid var(--ks-line);
+  border-radius: 16px;
+  background: var(--ks-card);
+}
+.ks-sync-empty svg {
+  width: 30px;
+  height: 30px;
+  color: var(--ks-muted);
+  margin-bottom: 20px;
+}
+.ks-sync-empty p {
+  max-width: 430px;
+  line-height: 1.8;
+  font-size: 13px;
+  color: var(--ks-muted);
+}
+.ks-sync-empty a {
+  color: var(--ks-accent);
+  font-size: 13px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.ks-sync-notice {
+  border-left: 3px solid var(--ks-accent);
+  padding: 14px 18px;
+  background: var(--ks-soft);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.ks-sync-inbox {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 24px;
+}
+.ks-sync-inbox aside {
+  border-right: 1px solid var(--ks-line);
+  padding-right: 20px;
+}
+.ks-sync-thread {
+  display: block;
+  text-align: left;
+  border: 0;
+  border-radius: 10px;
+  width: 100%;
+  padding: 16px 12px;
+  background: transparent;
+  color: var(--ks-ink);
+  min-height: 60px;
+}
+.ks-sync-thread[aria-pressed="true"] {
+  background: var(--ks-soft);
+}
+.ks-sync-thread strong,
+.ks-sync-thread small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.ks-sync-thread small {
+  font-size: 11px;
+  color: var(--ks-muted);
+  margin-top: 8px;
+}
+.ks-sync-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: 500px;
+  overflow: auto;
+  margin: 24px 0;
+}
+.ks-sync-message {
+  padding: 16px;
+  background: var(--ks-soft);
+  border-radius: 16px;
+  max-width: 85%;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.ks-sync-message[data-direction="property"] {
+  align-self: flex-end;
+  border: 1px solid var(--ks-line);
+  background: var(--ks-card);
+}
+.ks-sync-message p {
+  white-space: pre-wrap;
+  line-height: 1.6;
+  margin-top: 0;
+}
+.ks-sync-message small {
+  color: var(--ks-muted);
+  font-size: 10px;
+}
+.ks-sync-inbox label {
+  display: block;
+  font-size: 12px;
+}
+.ks-sync-inbox textarea {
+  display: block;
+  width: 100%;
+  margin: 12px 0;
+  min-height: 100px;
+  resize: vertical;
+}
+.ks-sync-loading {
+  padding: 80px;
+  text-align: center;
+  color: var(--ks-muted);
+}
+.ks-sync :focus-visible {
+  outline: 2px solid var(--ks-accent);
+  outline-offset: 3px;
+}
+@keyframes ks-sync-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes ks-sync-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (max-width: 700px) {
+  .ks-sync-head {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .ks-sync-summary {
+    grid-template-columns: 1fr;
+  }
+  .ks-sync-summary > div {
+    border-right: 0;
+    border-bottom: 1px solid var(--ks-line);
+    padding: 18px;
+    display: flex;
+    justify-content: space-between;
+    gap: 20px;
+  }
+  .ks-sync-summary span {
+    margin: 0;
+  }
+  .ks-sync-summary strong {
+    font-size: 14px;
+    text-align: right;
+  }
+  .ks-sync-controls {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .ks-sync-inbox {
+    grid-template-columns: 1fr;
+  }
+  .ks-sync-inbox aside {
+    border-right: 0;
+    padding-right: 0;
+  }
+  .ks-sync-segments button {
+    padding: 10px 12px;
+  }
+  .ks-sync-result {
+    max-width: 100px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ks-sync * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
