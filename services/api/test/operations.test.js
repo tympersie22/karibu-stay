@@ -1404,9 +1404,10 @@ async function currencyStay(rate = 250000) {
 
 test("channels enforce hotel isolation, consistent mappings and selling restrictions", async () => {
   const root = `/v1/properties/${p1}`;
-  for (const sub of ["house_test", "finance_test", "desk_test", "other_test"]) {
+  for (const sub of ["house_test", "finance_test", "desk_test"]) {
     assert.equal((await request(root + "/channels", sub)).status, 403);
   }
+  assert.equal((await request(root + "/channels", "other_test")).status, 404);
   const room = await request(root + "/rooms", "owner_test", "POST", {
     number: "CH-101",
     room_type: "Channel Suite",
