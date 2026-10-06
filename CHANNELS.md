@@ -24,10 +24,10 @@ This release does **not** send availability/rates to OTAs, ingest reservation re
 
 Before activation, implement and validate:
 
-1. Durable, coalesced ARI delivery with bounded retries, operator-visible failures and full reconciliation; authoritative inventory must win over stale queued updates.
+1. Durable, coalesced ARI delivery from actual PMS changes, with bounded retries, operator-visible failures and full reconciliation; authoritative inventory must win over stale queued updates. Channex currently requires a 500-day full-sync recovery flow and a 20 ARI requests/minute limit.
 2. Revision intake persisted before acknowledgement; idempotent creates/modifications/cancellations, multi-room stays, unallocated/overbooked bookings, mapping exceptions and a backup poll. Never store card guarantees in ordinary tables or logs.
 3. Verified webhook authentication, replay protection, provider booking tests and outage/recovery tests.
-4. Channex self-certification and production account approval; authorized Booking.com/Airbnb test listings and channel mappings.
+4. Channex self-certification, live screenshare review and production account approval; authorized Booking.com/Airbnb listings and channel mappings. Public Booking.com test properties use GBP/EUR/USD/JPY, so the present TZS-only selling-rate mapping needs an explicit currency conversion/snapshot policy before those tests. Channex Airbnb staging connects to real host listings; never create a fictional Airbnb listing for The Quiet Stay.
 5. Messaging and payment-provider access, channel-specific capabilities, commission/settlement reconciliation and consent-aware communication flows.
 
 The Quiet Stay is a fictional reference hotel. Its Channex staging property and synthetic inventory are separate from real OTA listings. No live channel subscriptions were purchased for this work.

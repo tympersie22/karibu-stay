@@ -243,7 +243,10 @@ export function createChannels({
         Array.isArray(body.rooms) &&
           Array.isArray(body.rates) &&
           body.rooms.length <= 100 &&
-          body.rates.length <= 200,
+          body.rates.length <= 200 &&
+          [...body.rooms, ...body.rates].every(
+            (m) => m && typeof m === "object" && !Array.isArray(m),
+          ),
         "invalid_mappings",
       );
       await tx(async (db) => {
@@ -290,10 +293,7 @@ export function createChannels({
               remote.room_type_id === room.external_room_type_id,
             "rate_room_mapping_mismatch",
           );
-          assert(
-            !remote.currency || remote.currency === "TZS",
-            "provider_rate_currency_mismatch",
-          );
+          assert(remote.currency === "TZS", "provider_rate_currency_mismatch");
           assert(
             !seenPlans.has(m.rate_plan_id) &&
               !seenRateIds.has(m.external_rate_plan_id),
