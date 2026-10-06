@@ -57,6 +57,7 @@ export type Workspace = {
   sources: { source: string; count: number }[];
 };
 export type OperationSection =
+  | "channels"
   | "rates"
   | "maintenance"
   | "inquiries"

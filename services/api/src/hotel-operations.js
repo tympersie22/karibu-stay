@@ -1,5 +1,6 @@
 // Operational extensions keep property scope and authorization in the API, never in the browser.
 import { randomUUID, timingSafeEqual } from "node:crypto";
+import { checkSellingRules } from "./channel-domain.js";
 import {
   settlement,
   exchangeRate,
@@ -99,6 +100,17 @@ export function createHotelOperations({
       throw new ApiError(409, "rate_unavailable");
     if (plan && nights < plan.min_nights)
       throw new ApiError(409, "minimum_stay");
+    if (plan) {
+      const rules = (
+        await db.query(
+          `SELECT stay_date::text,stop_sell,closed_to_arrival,closed_to_departure,min_stay,max_stay
+        FROM selling_rules WHERE rate_plan_id=$1 AND stay_date >= $2 AND stay_date <= $3`,
+          [plan.id, arrival, departure],
+        )
+      ).rows;
+      const reason = checkSellingRules(rules, arrival, departure);
+      if (reason) throw new ApiError(409, reason);
+    }
     const overrides = plan
       ? (
           await db.query(

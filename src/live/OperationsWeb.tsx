@@ -78,6 +78,7 @@ type Report = {
   basis: string;
 };
 type Section =
+  | "channels"
   | "rates"
   | "maintenance"
   | "inquiries"
@@ -119,6 +120,7 @@ export function OperationsWeb({
   const canDesk = ["owner", "manager", "front_desk"].includes(property.role);
   const sections = (
     [
+      ["channels", t("Channels", "Miunganisho"), canManage],
       ["rates", t("Rates", "Bei"), true],
       ["maintenance", t("Maintenance", "Matengenezo"), true],
       ["inquiries", t("Booking requests", "Maombi ya nafasi"), canDesk],
