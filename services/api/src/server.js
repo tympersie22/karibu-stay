@@ -5,6 +5,8 @@ import { createHotelOperations } from "./hotel-operations.js";
 import { createWorkspace } from "./workspace.js";
 import { createStaffAccess } from "./staff-access.js";
 import { settlement, originalAmount } from "./money.js";
+import { createChannelPayments } from "./channel-payments.js";
+import { createChannelSync } from "./channel-sync.js";
 import { createChannels } from "./channels.js";
 
 if (
@@ -237,6 +239,27 @@ const channels = createChannels({
   audit,
   ApiError,
 });
+const channelPayments = createChannelPayments({
+  pool,
+  tx,
+  access,
+  send,
+  json,
+  id,
+  assert,
+  choice,
+  amount,
+  ApiError,
+});
+const channelSync = createChannelSync({
+  pool,
+  access,
+  send,
+  json,
+  id,
+  assert,
+  ApiError,
+});
 async function handle(req, res) {
   const origin = req.headers.origin;
   if (origin) {
@@ -267,6 +290,7 @@ async function handle(req, res) {
     if (handled !== false) return;
     throw new ApiError(404, "not_found");
   }
+  if ((await channelSync.webhook(req, res, url)) !== false) return;
   const subject = await actor(req);
   if (req.method === "GET" && url.pathname === "/v1/me") {
     await staff.claim(subject);
@@ -298,6 +322,13 @@ async function handle(req, res) {
   const scope = await access(pool, propertyId, subject, "read");
   if (scope.role === "maintenance" && resource !== "work-orders")
     throw new ApiError(403, "forbidden");
+  if ((await channelPayments(req, res, parts, propertyId, subject)) !== false)
+    return;
+  if (
+    (await channelSync.handle(req, res, url, parts, propertyId, subject)) !==
+    false
+  )
+    return;
   if ((await channels(req, res, url, parts, propertyId, subject)) !== false)
     return;
   if ((await workspace(req, res, url, parts, propertyId, subject)) !== false)
@@ -724,8 +755,10 @@ const server = http.createServer((req, res) => {
   });
 });
 server.listen(Number(process.env.PORT || 3000), "0.0.0.0");
+if (process.env.CHANNEL_WORKER_ENABLED === "true") channelSync.start();
 const shutdown = async () => {
   server.close();
+  await channelSync.stop();
   await pool.end();
 };
 process.once("SIGTERM", shutdown);

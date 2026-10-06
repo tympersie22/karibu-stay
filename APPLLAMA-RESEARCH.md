@@ -50,3 +50,30 @@ Karibu's web adaptation uses that hierarchy for hotel work: arrivals and room re
 # Channel workspace — 6 October 2026
 
 Appllama semantic search for integration and connected-account flows returned ten references. Tiimo's Connected Calendars screen (`oth_t2q5z`) was visually inspected: one clear connection action, quiet spacing, and explicit disconnected state. Those principles inform the new Channels setup; the hotel calendar and mapping UI use Karibu Stay's existing design system. This was reference research for the hosted web workspace, not evidence of native motion testing or a full reproduction of Tiimo.
+
+## Channel synchronization and guest inbox — 2026-10-06
+
+Inspected 20 Appllama image references in the browser before writing the new interface. References retrieved in two MCP searches (2 credits). Some full-resolution images exceeded the viewport; those reviews cover the visible region only.
+
+- Plaud: AI Note Taker — Integrations (`6450364080/oth_7leye`)
+- Sorted³ - Calendar Notes Tasks — Integrations Settings (`1306893526/oth_g4v5d`)
+- Todoist: To Do List & Calendar — Settings Overview (`572688855/oth_bpdfv`)
+- CloserCoach - AI Sales Trainer — AI Hub Integrations (`6742204639/oth_oq4x0`)
+- Tiimo: To-Do List Planner — Settings Overview (`1480220328/oth_50q34`)
+- Cat On Chair: Pomodoro Timer — Settings System (`6746562271/oth_504fg`)
+- Gravl: AI Personal Trainer — Settings Apps (`6450921637/oth_fna1o`)
+- Superlist: To Do List & Team — Integrations Settings (`1547585270/oth_f2jej`)
+- MindNode: Mind Map & Outline — Settings List (`6446116532/oth_u60d4`)
+- Structured: Daily Planner Todo — Settings Integrations (`1499198946/oth_erxav`)
+- Zillow Real Estate & Rentals — Inbox Empty (`310738695/oth_c6qsl`)
+- V1 Golf: Golf Swing Analyzer — Messages (`349715369/oth_xgqpi`)
+- Drafts — List Options (`1236254471/oth_flucu`)
+- Ancestry: Family History & DNA — New Message (`349554263/oth_lttre`)
+- Reddit — Chat Actions Sheet (`1064216828/oth_timhg`)
+- Spark Mail: AI Email Assistant — Inbox Layout Picker (`997102246/oth_bslc5`)
+- Duet Display — Manage Account Modal (`935754064/oth_pacax`)
+- Hallow: Prayer & Meditation — Messages Empty (`1405323394/oth_czinu`)
+- Retro — Photos with Friends — Messages (`6443709020/oth_1pv7g`)
+- Tapas – Comics and Novels — Inbox Activity Empty (`578836126/oth_xykjq`)
+
+Adopted: Todoist’s quiet last-sync timestamp; Sorted’s grouped service rows; Superlist’s per-service connection state; Plaud’s connection-specific primary action; Spark’s focused list; Retro/Hallow’s concise, actionable empty state. Avoided repeating brand icons and decorative gradients. Web implementation uses existing warm tokens, native details disclosure, restrained 130–160ms feedback, and reduced-motion overrides. Verification targets the hosted web app as requested; no native simulator performance claim.
