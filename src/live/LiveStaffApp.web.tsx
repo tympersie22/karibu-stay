@@ -19,6 +19,7 @@ import {
   type Room,
 } from "./api";
 import { OperationsWeb } from "./OperationsWeb";
+import { ChannelsWeb } from "./ChannelsWeb";
 import { DashboardWeb, type OperationSection } from "./DashboardWeb";
 import { WorkOrderWeb } from "./WorkOrderWeb";
 import { TasksWeb, TeamWeb, type Tasks } from "./TeamWeb";
@@ -714,6 +715,11 @@ function StaffWeb() {
                   : []),
                 ...(canManage
                   ? [
+                      {
+                        label: tr("Channels", "Miunganisho"),
+                        icon: "globe",
+                        section: "channels",
+                      },
                       {
                         label: tr("Hotel website", "Tovuti ya hoteli"),
                         icon: "globe",
@@ -2445,7 +2451,19 @@ function StaffWeb() {
               </section>
             </>
           )}
-          {page === "operations" && (
+          {page === "operations" &&
+            operationSection === "channels" &&
+            canManage && (
+              <ChannelsWeb
+                key={property.id}
+                base={base}
+                property={property}
+                locale={locale}
+                onImports={() => openOperation("ota")}
+                onTools={() => openOperation("rates")}
+              />
+            )}
+          {page === "operations" && operationSection !== "channels" && (
             <OperationsWeb
               key={property.id + operationSection}
               initialSection={operationSection}

@@ -1402,6 +1402,217 @@ async function currencyStay(rate = 250000) {
   };
 }
 
+test("channels enforce hotel isolation, consistent mappings and selling restrictions", async () => {
+  const root = `/v1/properties/${p1}`;
+  for (const sub of ["house_test", "finance_test", "desk_test", "other_test"]) {
+    assert.equal((await request(root + "/channels", sub)).status, 403);
+  }
+  const room = await request(root + "/rooms", "owner_test", "POST", {
+    number: "CH-101",
+    room_type: "Channel Suite",
+    nightly_rate_tzs: 200000,
+  });
+  assert.equal(room.status, 201);
+  const plan = await request(root + "/rates", "owner_test", "POST", {
+    name: "Channel Flexible",
+    room_type: "Channel Suite",
+    nightly_rate_tzs: 220000,
+    min_nights: 2,
+    public_visible: true,
+  });
+  assert.equal(plan.status, 201);
+  const planId = plan.body.plan.id,
+    remote = randomUUID(),
+    remoteRoom = randomUUID(),
+    remoteRate = randomUUID();
+  const setup = {
+    environment: "staging",
+    external_property_id: remote,
+    channels: ["booking_com", "airbnb"],
+  };
+  assert.equal(
+    (await request(root + "/channels", "owner_test", "POST", setup)).status,
+    200,
+  );
+  const initial = await request(root + "/channels", "owner_test");
+  assert.equal(initial.body.live_sync_enabled, false);
+  assert.equal(initial.body.credentialReady, false);
+  assert.equal(
+    (await request(root + "/channels/verify", "owner_test", "POST", {})).body
+      .error,
+    "provider_not_configured",
+  );
+  const mappings = {
+    rooms: [{ room_type: "Channel Suite", external_room_type_id: remoteRoom }],
+    rates: [{ rate_plan_id: planId, external_rate_plan_id: remoteRate }],
+  };
+  assert.equal(
+    (await request(root + "/channels/mappings", "owner_test", "POST", mappings))
+      .body.error,
+    "verify_provider_first",
+  );
+  // Seed only the isolated CI catalog: no real provider credentials or network writes.
+  await db.query(
+    "UPDATE channel_connections SET status='verified',verified_at=now(),catalog=$2 WHERE property_id=$1",
+    [
+      p1,
+      JSON.stringify({
+        room_types: [{ id: remoteRoom, title: "Suite" }],
+        rate_plans: [
+          {
+            id: remoteRate,
+            title: "Flexible",
+            room_type_id: remoteRoom,
+            currency: "TZS",
+          },
+        ],
+      }),
+    ],
+  );
+  assert.equal(
+    (await request(root + "/channels/mappings", "owner_test", "POST", mappings))
+      .status,
+    200,
+  );
+  const duplicate = {
+    ...mappings,
+    rooms: [...mappings.rooms, ...mappings.rooms],
+  };
+  assert.equal(
+    (
+      await request(
+        root + "/channels/mappings",
+        "owner_test",
+        "POST",
+        duplicate,
+      )
+    ).body.error,
+    "duplicate_room_mapping",
+  );
+  const outsider = {
+    ...mappings,
+    rates: [{ rate_plan_id: randomUUID(), external_rate_plan_id: remoteRate }],
+  };
+  assert.equal(
+    (await request(root + "/channels/mappings", "owner_test", "POST", outsider))
+      .body.error,
+    "rate_room_mapping_mismatch",
+  );
+  const rule = {
+    rate_plan_id: planId,
+    from: "2032-06-01",
+    to: "2032-06-05",
+    min_stay: 2,
+    max_stay: 30,
+    stop_sell: true,
+    closed_to_arrival: false,
+    closed_to_departure: false,
+  };
+  assert.equal(
+    (
+      await request(root + "/channels/rules", "owner_test", "POST", {
+        ...rule,
+        min_stay: 1,
+      })
+    ).body.error,
+    "below_rate_plan_minimum",
+  );
+  assert.equal(
+    (
+      await request(
+        `/v1/properties/${p2}/channels/rules`,
+        "other_test",
+        "POST",
+        rule,
+      )
+    ).status,
+    404,
+  );
+  assert.equal(
+    (await request(root + "/channels/rules", "owner_test", "POST", rule)).body
+      .saved_dates,
+    4,
+  );
+  const stay = {
+    room_id: room.body.room.id,
+    rate_plan_id: planId,
+    guest_name: "Synthetic channel guest",
+    arrival: "2032-06-01",
+    departure: "2032-06-04",
+    adults: 1,
+    source: "booking_com",
+  };
+  assert.equal(
+    (await request(root + "/reservations", "owner_test", "POST", stay)).body
+      .error,
+    "stop_sell",
+  );
+  assert.equal(
+    (
+      await request(root + "/channels/rules", "owner_test", "POST", {
+        ...rule,
+        stop_sell: false,
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await request(root + "/reservations", "owner_test", "POST", stay)).status,
+    201,
+  );
+  const grid = await request(
+    root + "/channels/inventory?from=2032-06-02&to=2032-06-05",
+    "owner_test",
+  );
+  assert.equal(grid.status, 200);
+  assert.equal(
+    grid.body.inventory.find(
+      (r) => r.room_type === "Channel Suite" && r.date === "2032-06-02",
+    ).available,
+    0,
+  );
+  assert.equal(
+    grid.body.inventory.find(
+      (r) => r.room_type === "Channel Suite" && r.date === "2032-06-04",
+    ).available,
+    1,
+  );
+  const report = await request(
+    root + "/channels/performance?from=2032-06-02&to=2032-06-04",
+    "owner_test",
+  );
+  assert.equal(report.status, 200);
+  assert.equal(report.body.room_nights, 2);
+  assert.equal(report.body.revenue_tzs, 440000);
+  assert.equal(report.body.adr_tzs, 220000);
+  assert.equal(
+    (
+      await request(
+        root + "/channels/inventory?from=2032-01-01&to=2033-01-01",
+        "owner_test",
+      )
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await request(root + "/channels", "owner_test", "POST", {
+        ...setup,
+        external_property_id: randomUUID(),
+      })
+    ).status,
+    200,
+  );
+  const reset = await request(root + "/channels", "owner_test");
+  assert.equal(reset.body.connection.status, "draft");
+  assert.equal(reset.body.roomMappings.length, 0);
+  assert.equal(reset.body.rateMappings.length, 0);
+  assert.ok(reset.body.events.some((e) => e.code === "selling_rules_saved"));
+  const other = await request(`/v1/properties/${p2}/channels`, "other_test");
+  assert.equal(other.body.connection, null);
+  assert.equal(other.body.events.length, 0);
+});
+
 test("mixed-currency payments preserve original amounts, enforce access, and replay exactly", async () => {
   const stay = await currencyStay(500000);
   const body = {

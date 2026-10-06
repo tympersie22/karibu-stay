@@ -8,6 +8,7 @@ export const workspacePages = [
   "tasks",
 ] as const;
 export const operationSections = [
+  "channels",
   "rates",
   "maintenance",
   "inquiries",
