@@ -128,12 +128,11 @@ export function createChannels({
           provider_catalog: true,
           ota_reservations: true,
           rate_publishing: true,
-          messaging:
-            bindingFor(propertyId, state.connection)?.messagesEnabled === true,
+          messaging: active && binding.messagesEnabled === true,
           payment_processing:
-            bindingFor(propertyId, state.connection)?.paymentsEnabled ===
-              true &&
-            !!bindingFor(propertyId, state.connection)?.paymentProviderId,
+            active &&
+            binding.paymentsEnabled === true &&
+            !!binding.paymentProviderId,
         },
       });
     }
