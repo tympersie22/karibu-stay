@@ -306,6 +306,17 @@ export function createChannelSync({
     const c = await connection(pid),
       binding = bindingFor(pid, c);
     if (req.method === "GET" && parts.length === 4) {
+      const totals = c
+        ? (
+            await pool.query(
+              `SELECT max(completed_at) FILTER (WHERE status='succeeded' AND kind IN ('availability','restrictions')) AS last_ari_at,
+         count(*) FILTER (WHERE status IN ('queued','running'))::integer AS waiting_count,
+         (SELECT count(*)::integer FROM channel_bookings WHERE connection_id=$1 AND state='needs_attention') AS attention_count
+         FROM channel_jobs WHERE connection_id=$1`,
+              [c.id],
+            )
+          ).rows[0]
+        : { last_ari_at: null, waiting_count: 0, attention_count: 0 };
       const jobs = c
         ? (
             await pool.query(
@@ -317,7 +328,7 @@ export function createChannelSync({
       const bookings = c
         ? (
             await pool.query(
-              `SELECT id,reference,channel,state,issue,payload,updated_at FROM channel_bookings WHERE connection_id=$1 ORDER BY updated_at DESC LIMIT 100`,
+              `SELECT id,reference,channel,state,issue,payload,updated_at FROM channel_bookings WHERE connection_id=$1 ORDER BY (state='needs_attention') DESC,updated_at DESC LIMIT 100`,
               [c.id],
             )
           ).rows
@@ -331,6 +342,7 @@ export function createChannelSync({
           ).rows
         : [];
       return send(res, 200, {
+        ...totals,
         enabled: !!c?.sync_enabled,
         environment: c?.environment,
         certified: binding?.certified === true,

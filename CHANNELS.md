@@ -20,7 +20,7 @@ Deploy migration `008_channels.sql` before the new web build. It adds tables wit
 
 ## Remaining integration work
 
-This release does **not** send availability/rates to OTAs, ingest reservation revisions, process payments, send guest messages, or provide certified two-way synchronization. `live_sync_enabled` remains false.
+The initial mapping-only release did not synchronize. The engine described below now sends updates to Channex staging and ingests booking revisions. `live_sync_enabled` is true only for an enabled, certified production binding; staging synchronization is reported separately. Booking.com/Airbnb production activation is still pending.
 
 Before activation, implement and validate:
 

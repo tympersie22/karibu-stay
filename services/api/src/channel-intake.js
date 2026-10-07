@@ -129,6 +129,14 @@ export async function saveRevision(db, connection, row) {
         prior.state !== "needs_attention"))
   )
     return b;
+  const salesHeld = async () =>
+    (
+      await db.query(
+        "SELECT EXISTS(SELECT 1 FROM channel_bookings WHERE connection_id=$1 AND state='needs_attention') AS held",
+        [connection.id],
+      )
+    ).rows[0].held;
+  const heldBefore = await salesHeld();
   const booking = (
     await db.query(
       `INSERT INTO channel_bookings(connection_id,booking_id,revision_id,provider_created_at,reference,channel,state,payload)
@@ -286,10 +294,15 @@ export async function saveRevision(db, connection, row) {
       error.code === "23P01" ? "booking_room_conflict" : error.message,
     ]);
   }
-  // A pending booking closes sales conservatively until its mapping / money / allocation is resolved.
-  await db.query(
-    `SELECT queue_channel_job($1,'availability',CURRENT_DATE,CURRENT_DATE+500),queue_channel_job($1,'restrictions',CURRENT_DATE,CURRENT_DATE+500)`,
-    [connection.id],
-  );
+  // Reservation triggers already queue the affected nights. Only a change in the
+  // property-wide review hold needs a full close/reopen of the selling horizon.
+  if (heldBefore !== (await salesHeld())) {
+    await db.query(
+      `SELECT queue_channel_job($1,'availability',(now() AT TIME ZONE p.time_zone)::date,(now() AT TIME ZONE p.time_zone)::date+500),
+       queue_channel_job($1,'restrictions',(now() AT TIME ZONE p.time_zone)::date,(now() AT TIME ZONE p.time_zone)::date+500)
+       FROM properties p WHERE p.id=$2`,
+      [connection.id, connection.property_id],
+    );
+  }
   return b;
 }

@@ -529,8 +529,8 @@ export function ChannelsWeb({
                   </h3>
                   <p>
                     {t(
-                      "The unified inbox, OTA payouts, card collection and direct-booking checkout require provider accounts and additional integration. Your current external payment and refund records remain available in Folio & payments.",
-                      "Kikasha cha pamoja, malipo ya OTA, kadi na malipo ya nafasi moja kwa moja yanahitaji akaunti na miunganisho zaidi. Taarifa za malipo ya nje na marejesho zipo kwenye Hesabu na malipo.",
+                      "Open Sync & inbox for booking updates, guest conversations and channel payment controls. Messaging needs provider activation; charges and refunds need an approved merchant connection. OTA payouts and direct-booking checkout are separate integrations.",
+                      "Fungua Usawazishaji na ujumbe kuona nafasi, mazungumzo na malipo ya njia. Ujumbe unahitaji kuwezeshwa na mtoa huduma; malipo na marejesho yanahitaji akaunti ya mfanyabiashara iliyoidhinishwa. Malipo ya OTA na nafasi za moja kwa moja ni miunganisho tofauti.",
                     )}
                   </p>
                 </div>

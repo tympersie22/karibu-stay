@@ -141,6 +141,18 @@ test("durable booking lifecycle, mapping conflict, immutable accounting and delt
       )
     ).rowCount,
   );
+  const deltaJobs = (
+    await pool.query(
+      "SELECT kind,from_date::text,to_date::text FROM channel_jobs WHERE connection_id=$1 AND status='queued'",
+      [c.id],
+    )
+  ).rows;
+  assert.deepEqual(
+    deltaJobs.map((j) => j.kind),
+    ["availability"],
+  );
+  assert.equal(deltaJobs[0].from_date, arrival);
+  assert.equal(deltaJobs[0].to_date, departure);
   const modified = fixture(
     row.attributes.booking_id,
     "modified",
@@ -599,4 +611,40 @@ test("restarts recover inventory; guest-message throttling retries but ambiguous
     "uncertain",
   );
   await sync.stop();
+});
+
+// Frequent recovery polls must not erase health metrics or hide an older review item.
+test("health totals survive the delivery history window", async () => {
+  await pool.query(
+    "UPDATE channel_jobs SET status='succeeded',completed_at=now() WHERE connection_id=$1",
+    [c.id],
+  );
+  await pool.query(
+    "INSERT INTO channel_jobs(connection_id,kind,status,completed_at,created_at) VALUES($1,'availability','succeeded',now()-interval '1 day',now()-interval '1 day')",
+    [c.id],
+  );
+  await pool.query(
+    "INSERT INTO channel_jobs(connection_id,kind,status,completed_at) SELECT $1,'feed','succeeded',now() FROM generate_series(1,60)",
+    [c.id],
+  );
+  const sync = createChannelSync({
+    pool,
+    access: async () => {},
+    send: (res, status, body) => ({ status, body }),
+  });
+  const url = new URL(
+    `https://example.com/v1/properties/${c.property_id}/channel-sync`,
+  );
+  const result = await sync.handle(
+    { method: "GET" },
+    {},
+    url,
+    url.pathname.split("/").filter(Boolean),
+    c.property_id,
+    "test",
+  );
+  assert.equal(result.body.jobs.length, 50);
+  assert.ok(result.body.last_ari_at);
+  assert.equal(result.body.waiting_count, 0);
+  assert.equal(typeof result.body.attention_count, "number");
 });
