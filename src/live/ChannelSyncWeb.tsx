@@ -40,6 +40,9 @@ type Thread = {
 };
 type SyncState = {
   enabled: boolean;
+  last_ari_at?: string | null;
+  waiting_count?: number;
+  attention_count?: number;
   environment: string;
   certified: boolean;
   webhook_ready: boolean;
@@ -211,12 +214,12 @@ export function ChannelSyncWeb({
       </div>
     );
   if (!s) return null;
-  const waiting = s.jobs.filter((j) =>
-    ["queued", "running"].includes(j.status),
-  ).length;
-  const attention = s.bookings.filter(
-    (b) => b.state === "needs_attention",
-  ).length;
+  const waiting =
+    s.waiting_count ??
+    s.jobs.filter((j) => ["queued", "running"].includes(j.status)).length;
+  const attention =
+    s.attention_count ??
+    s.bookings.filter((b) => b.state === "needs_attention").length;
   const latest = s.jobs.find(
     (j) =>
       j.status === "succeeded" &&
@@ -311,7 +314,9 @@ export function ChannelSyncWeb({
               <span>
                 {t("Last update accepted", "Sasisho la mwisho lililopokelewa")}
               </span>
-              <strong>{stamp(latest?.completed_at || null)}</strong>
+              <strong>
+                {stamp(s.last_ari_at ?? latest?.completed_at ?? null)}
+              </strong>
             </div>
             <div>
               <span>{t("Booking feed checked", "Nafasi zimekaguliwa")}</span>
