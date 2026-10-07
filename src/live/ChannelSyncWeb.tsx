@@ -426,7 +426,12 @@ export function ChannelSyncWeb({
                       <strong>{kind(j.kind)}</strong>
                       <small>{stamp(j.created_at)}</small>
                     </div>
-                    <span className="ks-sync-result">{label(j.status)}</span>
+                    <span className="ks-sync-result">
+                      {j.status === "succeeded" &&
+                      ["feed", "messages"].includes(j.kind)
+                        ? t("Completed", "Imekamilika")
+                        : label(j.status)}
+                    </span>
                   </summary>
                   <div className="ks-sync-job-detail">
                     <p>
@@ -540,7 +545,14 @@ export function ChannelSyncWeb({
                       .join(" · ")}
                   </p>
                   <p>
-                    {b.payload.currency} {b.payload.amount} ·{" "}
+                    {new Intl.NumberFormat(
+                      locale === "sw" ? "sw-TZ" : "en-GB",
+                      {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      },
+                    ).format(Number(b.payload.amount))}{" "}
+                    {b.payload.currency} ·{" "}
                     {b.payload.payment_collect === "ota"
                       ? t(
                           "Collected by OTA — payout needs reconciliation",

@@ -141,6 +141,18 @@ test("durable booking lifecycle, mapping conflict, immutable accounting and delt
       )
     ).rowCount,
   );
+  const deltaJobs = (
+    await pool.query(
+      "SELECT kind,from_date::text,to_date::text FROM channel_jobs WHERE connection_id=$1 AND status='queued'",
+      [c.id],
+    )
+  ).rows;
+  assert.deepEqual(
+    deltaJobs.map((j) => j.kind),
+    ["availability"],
+  );
+  assert.equal(deltaJobs[0].from_date, arrival);
+  assert.equal(deltaJobs[0].to_date, departure);
   const modified = fixture(
     row.attributes.booking_id,
     "modified",

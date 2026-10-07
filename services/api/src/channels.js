@@ -101,6 +101,12 @@ export function createChannels({
     }
     if (req.method === "GET" && parts.length === 4) {
       const state = await data(pool, propertyId);
+      const binding = bindingFor(propertyId, state.connection);
+      const active =
+        !!state.connection?.sync_enabled &&
+        !!binding &&
+        (state.connection.environment === "staging" ||
+          binding.certified === true);
       const events = (
         await pool.query(
           "SELECT id,kind,outcome,code,created_at FROM channel_events WHERE property_id=$1 ORDER BY created_at DESC,id LIMIT 50",
@@ -111,15 +117,23 @@ export function createChannels({
         ...state,
         checks: readiness(state),
         events,
-        live_sync_enabled: false,
+        live_sync_enabled:
+          !!state.connection?.sync_enabled &&
+          state.connection.environment === "production" &&
+          binding?.certified === true,
+        synchronization_enabled: !!state.connection?.sync_enabled,
         capabilities: {
           inventory: true,
           selling_rules: true,
           provider_catalog: true,
-          ota_reservations: false,
-          rate_publishing: false,
-          messaging: false,
-          payment_processing: false,
+          ota_reservations: true,
+          rate_publishing: true,
+          messaging:
+            bindingFor(propertyId, state.connection)?.messagesEnabled === true,
+          payment_processing:
+            bindingFor(propertyId, state.connection)?.paymentsEnabled ===
+              true &&
+            !!bindingFor(propertyId, state.connection)?.paymentProviderId,
         },
       });
     }
