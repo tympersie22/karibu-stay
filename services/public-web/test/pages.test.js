@@ -28,6 +28,11 @@ test("Pages build has independent bilingual SEO, working staff links and no book
       assert.match(html, /href="https:\/\/staff.example.com"/);
       assert.doesNotMatch(html, /class="product-back"|data-back/);
       assert.match(html, /hreflang="sw"/);
+      assert.match(html, /id="pricing"/);
+      assert.match(html, /99,000/);
+      assert.match(html, /249,000/);
+      assert.match(html, new RegExp(`/start/${locale}\\?plan=growth`));
+      assert.doesNotMatch(html, /549,000|Campaigns, upsells/);
       assert.match(html, /amka-labs.mbwanaally1088.workers.dev/);
       assert.doesNotMatch(html, /PUBLIC_BOOKING_PROXY_TOKEN|CLERK_SECRET_KEY/);
     }
