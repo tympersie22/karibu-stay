@@ -1087,7 +1087,7 @@ test("public SEO data, inquiry, staff confirmation and reports remain property-s
     "maximum_stay",
   ]) {
     const ruleDate = restriction === "closed_to_departure" ? day(22) : day(20);
-    await pool.query(
+    await db.query(
       `INSERT INTO selling_rules(property_id,rate_plan_id,stay_date,stop_sell,closed_to_arrival,closed_to_departure,min_stay,max_stay)
        VALUES($1,$2,$3,$4,$5,$6,1,$7)`,
       [
@@ -1113,7 +1113,7 @@ test("public SEO data, inquiry, staff confirmation and reports remain property-s
         (item) => item.rate_plan_id !== offer.rate_plan_id,
       ),
     );
-    await pool.query(
+    await db.query(
       "DELETE FROM selling_rules WHERE rate_plan_id=$1 AND stay_date=$2",
       [offer.rate_plan_id, ruleDate],
     );
