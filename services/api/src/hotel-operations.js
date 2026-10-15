@@ -316,6 +316,10 @@ export function createHotelOperations({
               "room_blocked",
               "rate_unavailable",
               "minimum_stay",
+              "maximum_stay",
+              "stop_sell",
+              "closed_to_arrival",
+              "closed_to_departure",
             ].includes(error.code)
           )
             throw error;
