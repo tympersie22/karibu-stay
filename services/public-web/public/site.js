@@ -8,6 +8,8 @@ if (form) {
   const button = document.querySelector("#availability-button");
   let currentOffers = [];
   let request = null;
+  let availabilityVersion = 0;
+  let quotedDates = null;
   const say = (en, kiswahili) => {
     status.textContent = sw ? kiswahili : en;
   };
@@ -21,6 +23,22 @@ if (form) {
   }).format(new Date());
   form.elements.arrival.min = today;
   form.elements.departure.min = today;
+  const resetQuote = () => {
+    availabilityVersion++;
+    quotedDates = null;
+    currentOffers = [];
+    request = null;
+    offers.replaceChildren();
+    guestFields.hidden = true;
+    button.disabled = false;
+    form.querySelector('button[type="submit"]').hidden = false;
+    say(
+      "Check availability again for your updated stay.",
+      "Angalia upatikanaji tena kwa ukaaji uliobadilishwa.",
+    );
+  };
+  for (const field of ["arrival", "departure", "adults"])
+    form.elements[field].addEventListener("input", resetQuote);
   button.addEventListener("click", async () => {
     if (
       !form.elements.arrival.value ||
@@ -34,6 +52,9 @@ if (form) {
       return;
     }
     const input = dates();
+    const version = ++availabilityVersion;
+    quotedDates = null;
+    currentOffers = [];
     if (input.departure <= input.arrival) {
       say(
         "Departure must follow arrival.",
@@ -42,6 +63,7 @@ if (form) {
       return;
     }
     button.disabled = true;
+    form.querySelector('button[type="submit"]').hidden = false;
     offers.replaceChildren();
     guestFields.hidden = true;
     say("Checking availability…", "Tunaangalia upatikanaji…");
@@ -52,6 +74,7 @@ if (form) {
       });
       const response = await fetch(`/api/availability?${query}`);
       const result = await response.json();
+      if (version !== availabilityVersion) return;
       if (!response.ok) throw new Error(result.error || "availability_failed");
       const grouped = new Map();
       for (const offer of result.offers || []) {
@@ -98,25 +121,27 @@ if (form) {
         list.append(label);
       });
       offers.append(list);
+      quotedDates = JSON.stringify(input);
       guestFields.hidden = false;
       say(
         "This is a request. The hotel will confirm before a room is held.",
         "Hili ni ombi. Hoteli itathibitisha kabla ya chumba kuzuiwa.",
       );
     } catch {
+      if (version !== availabilityVersion) return;
       say(
         "We could not check availability. Please try again.",
         "Hatukuweza kuangalia upatikanaji. Jaribu tena.",
       );
     } finally {
-      button.disabled = false;
+      if (version === availabilityVersion) button.disabled = false;
     }
   });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const selected = form.querySelector('input[name="offer"]:checked');
     const offer = currentOffers[Number(selected?.value)];
-    if (!offer) {
+    if (!offer || quotedDates !== JSON.stringify(dates())) {
       say(
         "Check availability before sending your request.",
         "Angalia upatikanaji kabla ya kutuma ombi.",
@@ -137,6 +162,9 @@ if (form) {
       request = { fingerprint, key: crypto.randomUUID() };
     const submit = form.querySelector('button[type="submit"]');
     submit.disabled = true;
+    button.disabled = true;
+    for (const field of ["arrival", "departure", "adults"])
+      form.elements[field].disabled = true;
     say("Sending your request…", "Tunatuma ombi lako…");
     try {
       const response = await fetch("/api/inquiries", {
@@ -165,6 +193,9 @@ if (form) {
       );
     } finally {
       submit.disabled = false;
+      button.disabled = false;
+      for (const field of ["arrival", "departure", "adults"])
+        form.elements[field].disabled = false;
     }
   });
 }

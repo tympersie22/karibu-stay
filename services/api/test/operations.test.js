@@ -1080,6 +1080,44 @@ test("public SEO data, inquiry, staff confirmation and reports remain property-s
   assert.equal(offers.status, 200);
   assert.ok(offers.body.offers.length > 0);
   const offer = offers.body.offers[0];
+  for (const restriction of [
+    "stop_sell",
+    "closed_to_arrival",
+    "closed_to_departure",
+    "maximum_stay",
+  ]) {
+    const ruleDate = restriction === "closed_to_departure" ? day(22) : day(20);
+    await pool.query(
+      `INSERT INTO selling_rules(property_id,rate_plan_id,stay_date,stop_sell,closed_to_arrival,closed_to_departure,min_stay,max_stay)
+       VALUES($1,$2,$3,$4,$5,$6,1,$7)`,
+      [
+        p1,
+        offer.rate_plan_id,
+        ruleDate,
+        restriction === "stop_sell",
+        restriction === "closed_to_arrival",
+        restriction === "closed_to_departure",
+        restriction === "maximum_stay" ? 1 : 365,
+      ],
+    );
+    const restricted = await request(
+      publicRoot + `/availability?arrival=${day(20)}&departure=${day(22)}`,
+    );
+    assert.equal(
+      restricted.status,
+      200,
+      restriction + " must not fail the whole search",
+    );
+    assert.ok(
+      restricted.body.offers.every(
+        (item) => item.rate_plan_id !== offer.rate_plan_id,
+      ),
+    );
+    await pool.query(
+      "DELETE FROM selling_rules WHERE rate_plan_id=$1 AND stay_date=$2",
+      [offer.rate_plan_id, ruleDate],
+    );
+  }
   const directPost = await fetch(url + publicRoot + "/inquiries", {
     method: "POST",
     headers: {
