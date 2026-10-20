@@ -42,4 +42,4 @@ The private queue is CLI-operated for this assisted launch. A dedicated platform
 
 ## Remaining real-hotel gates
 
-Controlled domain and production Clerk; signed-in rehearsal; clean isolated backup restore and rollback verification; approved property/data arrangements. Provider approval for OTA/payments is independent. No new paid commitments or cloud services are created by this release.
+Controlled domain and production Clerk; signed-in rehearsal against that production identity instance; native volume-snapshot schedule and independent failure alerts; approved property/data arrangements. The clean logical restore drill and PITR are active. Provider approval for OTA/payments is independent.
