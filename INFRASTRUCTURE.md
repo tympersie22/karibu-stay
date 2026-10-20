@@ -1,12 +1,12 @@
 # Karibu Stay infrastructure
 
-## Production state — 2 October 2026
+## Production state — 20 October 2026
 
 - Staff web: [karibu-stay-production-5151.up.railway.app](https://karibu-stay-production-5151.up.railway.app/) serves the hosted Clerk sign-in and the bilingual hotel workspace from `main`.
 - API: [production-api-production-5410.up.railway.app](https://production-api-production-5410.up.railway.app/ready) runs the production migrations before deploy and exposes `/ready` as its deployment health check.
 - Public web: [production-public-web-production.up.railway.app](https://production-public-web-production.up.railway.app/en) publishes the bilingual, no-index reference site for The Quiet Stay.
 - Data: production has an isolated PostgreSQL 18 service. The Quiet Stay is explicitly fictional and contains synthetic rooms, reservations, folios, refunds, maintenance, reconciliation, OTA and reporting records.
-- Backups: `production-backup` runs at 00:00 UTC every day and uploads a custom-format logical dump to the private `production-backups` bucket. The first corrected dump was uploaded and listed successfully on 2 October 2026. The job verifies the archive catalog before upload.
+- Backups: `production-backup` runs at 00:00 UTC every day and uploads a custom-format logical dump to the private `production-backups` bucket. Railway reports successful daily runs from 9–20 October. The job validates the archive catalog and restores each new dump into a clean, temporary PostgreSQL cluster before upload; a failed restore prevents that run from reporting success.
 - Source: production deploys reviewed `main`; GitHub validation passed for the production commits.
 
 The staff and API currently use the Clerk development instance so the synthetic owner can complete hosted verification. Clerk rejected `railway.app` as a production application domain. A domain controlled by the operator is required before cloning/configuring the Clerk production instance. The Railway workspace remains on Hobby because the attempted $20 Pro upgrade was declined by the saved payment card. Native volume snapshots/PITR therefore remain unavailable; the independent encrypted logical backup is active.
@@ -59,14 +59,16 @@ The GitHub validation workflow runs Expo typechecking/lint/tests, API integratio
 
 ## Backups and recovery
 
-The `services/backup` image and script prepare a custom-format `pg_dump` to S3-compatible storage. They are **not scheduled or tested against Railway**. Production must add an encrypted offsite copy with retention and failure alerts, enable Railway volume backups/PITR, and restore a clean separate database before guest data enters the system. Railway's volume snapshots alone cannot recover from deletion of the original project or volume.
+The `services/backup` image takes a custom-format `pg_dump`, validates its catalog, restores it into a new temporary PostgreSQL cluster inside the isolated cron container, checks the migration ledger and required application tables, and only then uploads it to private S3-compatible storage. The temporary cluster listens only on its private Unix socket and is deleted when the job exits. CI exercises the same dump-and-restore path against a migrated PostgreSQL service. This proves logical restorability without writing to production.
+
+This is the portable logical-backup layer. Native volume snapshots, PITR, documented retention and independent failure notifications still need to be enabled for a real hotel. Railway's volume snapshots alone cannot recover from deletion of the original project or volume, while the current bucket is still inside the same Railway project.
 
 ## Activation sequence
 
 1. Create an authorized development test identity, assign only a synthetic property, and test complete Clerk sign-in and hotel workflows on both deployed APIs.
 2. Establish a project-specific US$50/month forecast and alert. Railway's CLI usage limit is workspace-wide and would affect unrelated projects, so a workspace hard cap is not a safe substitute.
 3. Create a separate Clerk production instance, require MFA for privileged roles, validate all staff-access flows and build a gated production promotion path.
-4. Choose an approved data location, enable Railway backups/PITR, schedule encrypted offsite logical backups, and complete a clean restore drill.
+4. Choose an approved data location, enable Railway backups/PITR and independent alerts, and approve the logical-backup retention policy. The automated clean logical restore drill is active.
 5. Obtain an authorized pilot operator and Mainland/Zanzibar privacy/fiscal review, then run full native iOS/Android, accessibility and reconciliation tests before recording real stays.
 
 Reference: [Railway IaC](https://docs.railway.com/infrastructure-as-code), [Postgres backup and restore](https://docs.railway.com/guides/postgres-backups-restores), [environment isolation](https://docs.railway.com/environments), [private buckets](https://docs.railway.com/storage-buckets), and [Railway pricing](https://docs.railway.com/pricing/plans).
@@ -89,6 +91,6 @@ The current API and web UI are an authenticated **pilot foundation**, not a comp
 4. If data was changed incorrectly, stop writes, preserve the current database, and restore the newest verified logical dump into a separate PostgreSQL service. Compare migration hashes and reference-property counts before changing any service connection.
 5. Repoint only the affected service, verify it, and keep the former database and deployment available until the incident review is complete.
 
-The production public site and API were verified after independent deployment, and Railway retains successful deployment history for the current and previous commits. The backup job validates the custom archive catalog with `pg_restore --list` before upload. A destructive database restore has not been performed against the production database.
+The production public site and API were verified after independent deployment, and Railway retains successful deployment history for the current and previous commits. The backup job validates and restores every new logical archive into a clean temporary database before upload. A destructive restore has never been performed against the production database.
 
 Railway showed `$0.0624` current metered usage for the Karibu Stay project in the billing period ending 18 October 2026 when checked on 1 October. This is **not** a projected production monthly cost or proof that the US$50/month ceiling will hold after adding production resources, backups and traffic. The CLI usage hard cap is workspace-wide and would also affect other projects in the same workspace; use project-level monitoring before deciding whether the production footprint fits the limit.
