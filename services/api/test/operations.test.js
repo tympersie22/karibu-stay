@@ -2120,3 +2120,136 @@ test("channel sync and provider payment controls retain tenant and role boundari
     409,
   );
 });
+
+test("setup enquiries are idempotent, private and never grant hotel access", async () => {
+  const path = "/v1/public/setup-requests";
+  const key = randomUUID(),
+    body = {
+      contact_name: "Setup Test",
+      email: `${randomUUID()}@example.test`,
+      hotel_name: "Independent New Hotel",
+      location: "Paje, Zanzibar",
+      room_count: 16,
+      property_count: 1,
+      plan: "growth",
+      locale: "en",
+      contact_consent: true,
+    };
+  const before = (
+    await db.query("SELECT count(*)::int AS n FROM organizations")
+  ).rows[0].n;
+  const denied = await fetch(url + path, {
+    method: "POST",
+    headers: { "content-type": "application/json", "idempotency-key": key },
+    body: JSON.stringify(body),
+  });
+  assert.equal(denied.status, 403);
+  const [one, two] = await Promise.all([
+    request(path, undefined, "POST", body, key),
+    request(path, undefined, "POST", body, key),
+  ]);
+  assert.deepEqual([one.status, two.status].sort(), [200, 201]);
+  assert.equal(one.body.request.id, two.body.request.id);
+  assert.equal(
+    (await db.query("SELECT count(*)::int AS n FROM organizations")).rows[0].n,
+    before,
+  );
+  assert.equal(
+    (
+      await request(
+        path,
+        undefined,
+        "POST",
+        { ...body, hotel_name: "Changed" },
+        key,
+      )
+    ).status,
+    409,
+  );
+  assert.equal(
+    (await request(path, undefined, "POST", { ...body, plan: "essential" }))
+      .status,
+    400,
+  );
+  assert.equal(
+    (
+      await request(path, undefined, "POST", {
+        ...body,
+        contact_consent: false,
+      })
+    ).status,
+    400,
+  );
+  assert.equal(
+    (await request(path, undefined, "POST", { ...body, website: "spam" }))
+      .status,
+    400,
+  );
+  assert.equal(
+    (
+      await request(path, undefined, "POST", {
+        ...body,
+        room_count: 1,
+        property_count: 2,
+      })
+    ).status,
+    400,
+  );
+  assert.equal((await request(path, "owner_test")).status, 404);
+  assert.equal(
+    (await request(path + "/" + one.body.request.id, "other_test")).status,
+    404,
+  );
+  for (let i = 0; i < 2; i++)
+    assert.equal((await request(path, undefined, "POST", body)).status, 201);
+  assert.equal((await request(path, undefined, "POST", body)).status, 429);
+  assert.equal((await request(path, undefined, "POST", body, key)).status, 200);
+});
+
+test("assisted onboarding never merges unrelated clients by organization name", async () => {
+  const name = "New client " + randomUUID();
+  const run = async (overrides) =>
+    new Promise((resolve) => {
+      const child = spawn(process.execPath, ["src/bootstrap.js"], {
+        cwd: new URL("../", import.meta.url),
+        env: {
+          ...process.env,
+          BOOTSTRAP_ORGANIZATION: name,
+          BOOTSTRAP_PROPERTY: "First hotel",
+          BOOTSTRAP_JURISDICTION: "zanzibar",
+          BOOTSTRAP_OWNER_SUBJECT: "user_clientA",
+          ...overrides,
+        },
+        stdio: "pipe",
+      });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.on("exit", (code) => resolve({ code, output }));
+    });
+  const first = await run({});
+  assert.equal(first.code, 0);
+  const organizationId = JSON.parse(first.output).organization_id;
+  const collision = await run({ BOOTSTRAP_OWNER_SUBJECT: "user_clientB" });
+  assert.notEqual(collision.code, 0);
+  const wrongOwner = await run({
+    BOOTSTRAP_ORGANIZATION_ID: organizationId,
+    BOOTSTRAP_OWNER_SUBJECT: "user_clientB",
+    BOOTSTRAP_PROPERTY: "Second hotel",
+  });
+  assert.notEqual(wrongOwner.code, 0);
+  const legitimate = await run({
+    BOOTSTRAP_ORGANIZATION_ID: organizationId,
+    BOOTSTRAP_PROPERTY: "Second hotel",
+  });
+  assert.equal(legitimate.code, 0);
+  assert.equal(JSON.parse(legitimate.output).organization_id, organizationId);
+  assert.equal(
+    (
+      await db.query(
+        "SELECT count(*)::int AS n FROM staff_memberships WHERE organization_id=$1 AND identity_subject='user_clientB'",
+        [organizationId],
+      )
+    ).rows[0].n,
+    0,
+  );
+});

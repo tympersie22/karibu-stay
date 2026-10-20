@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node src/server.js",
     "build:pages": "node src/build-pages.js",
-    "check": "node --check src/server.js && node --check src/product.js && node --check src/build-pages.js && node --check public/product.js && node --check public/site.js",
+    "check": "node --check src/server.js && node --check src/product.js && node --check src/build-pages.js && node --check public/product.js && node --check public/site.js && node --check src/commercial.js && node --check public/setup.js",
     "test": "node --test test/*.test.js"
   }
 }

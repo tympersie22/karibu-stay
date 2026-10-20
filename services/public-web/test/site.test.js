@@ -12,6 +12,14 @@ let site,
   seenToken = null;
 before(async () => {
   upstream = http.createServer(async (req, res) => {
+    if (req.url === "/v1/public/setup-requests") {
+      seenToken = req.headers["x-public-booking-token"];
+      res.writeHead(201, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({ request: { id: "setup-test", status: "received" } }),
+      );
+      return;
+    }
     if (!published) {
       res.writeHead(404);
       res.end("{}");
@@ -158,7 +166,7 @@ test("official site stays crawlable independently of the reference hotel", async
     /href="https:\/\/karibu-stay-production-5151.up.railway.app"/,
   );
   assert.match(markup, /hreflang="sw"/);
-  assert.match(markup, /current finance release uses TZS/);
+  assert.match(markup, /current finance release uses a TZS base ledger/);
   const sw = await (await fetch(base + "/karibu/sw")).text();
   assert.match(sw, /<html lang="sw">/);
   assert.match(sw, /Ukarimu zaidi/);
@@ -166,5 +174,54 @@ test("official site stays crawlable independently of the reference hotel", async
   assert.equal(
     (await fetch(base + "/product.css")).headers.get("content-type"),
     "text/css; charset=utf-8",
+  );
+});
+
+test("setup request flow works independently of hotel publishing and rejects cross-site submissions", async () => {
+  for (const locale of ["en", "sw"]) {
+    const response = await fetch(base + "/start/" + locale + "?plan=growth");
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("x-robots-tag"), /noindex/);
+    const html = await response.text();
+    assert.match(html, /id="setup-form"/);
+    assert.match(html, /data-plan="growth"/);
+    assert.match(html, /name="contact_consent"/);
+    assert.doesNotMatch(html, /private-test-token/);
+  }
+  const rejected = await fetch(base + "/api/setup-requests", {
+    method: "POST",
+    headers: {
+      origin: "https://attacker.example",
+      "content-type": "application/json",
+    },
+    body: "{}",
+  });
+  assert.equal(rejected.status, 403);
+  const invalidType = await fetch(base + "/api/setup-requests", {
+    method: "POST",
+    headers: { origin: base, "content-type": "text/plain" },
+    body: "{}",
+  });
+  assert.equal(invalidType.status, 415);
+  const oversized = await fetch(base + "/api/setup-requests", {
+    method: "POST",
+    headers: { origin: base, "content-type": "application/json" },
+    body: "x".repeat(8001),
+  });
+  assert.equal(oversized.status, 413);
+  const response = await fetch(base + "/api/setup-requests", {
+    method: "POST",
+    headers: {
+      origin: base,
+      "content-type": "application/json",
+      "idempotency-key": "setup-key",
+    },
+    body: "{}",
+  });
+  assert.equal(response.status, 201);
+  assert.equal(seenToken, "private-test-token");
+  assert.match(
+    await (await fetch(base + "/setup.js")).text(),
+    /idempotency-key/,
   );
 });

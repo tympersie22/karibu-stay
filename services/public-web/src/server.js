@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { productPage } from "./product.js";
+import { setupPage } from "./commercial.js";
 
 const api = process.env.API_URL?.replace(/\/$/, "");
 const slug = process.env.PUBLIC_SITE_SLUG;
@@ -19,6 +20,9 @@ const productCss = await readFile(
 const productScript = await readFile(
   new URL("../public/product.js", import.meta.url),
 );
+const setupScript = await readFile(
+  new URL("../public/setup.js", import.meta.url),
+);
 const staffUrl =
   process.env.STAFF_WEB_URL?.replace(/\/$/, "") ||
   "https://karibu-stay-production-5151.up.railway.app";
@@ -34,6 +38,7 @@ const assetVersion = createHash("sha256")
   .update(script)
   .update(productCss)
   .update(productScript)
+  .update(setupScript)
   .digest("hex")
   .slice(0, 12);
 const safe = (value) =>
@@ -171,6 +176,74 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, script, "text/javascript; charset=utf-8", {
         "cache-control": "public, max-age=86400",
       });
+    if (
+      req.method === "GET" &&
+      ["/start/en", "/start/sw"].includes(url.pathname)
+    )
+      return send(
+        res,
+        200,
+        setupPage({
+          locale: url.pathname.split("/")[2],
+          origin,
+          productOrigin,
+          staffUrl,
+          version: assetVersion,
+          plan: url.searchParams.get("plan"),
+        }),
+        "text/html; charset=utf-8",
+        { "cache-control": "no-store", "x-robots-tag": "noindex, nofollow" },
+      );
+    if (req.method === "GET" && url.pathname === "/setup.js")
+      return send(res, 200, setupScript, "text/javascript; charset=utf-8", {
+        "cache-control": "public, max-age=3600",
+      });
+    if (req.method === "POST" && url.pathname === "/api/setup-requests") {
+      const reply = (status, body) =>
+        send(
+          res,
+          status,
+          JSON.stringify(body),
+          "application/json; charset=utf-8",
+          { "cache-control": "no-store" },
+        );
+      if (req.headers.origin !== origin)
+        return reply(403, { error: "origin_forbidden" });
+      if (!req.headers["content-type"]?.startsWith("application/json"))
+        return reply(415, { error: "json_required" });
+      const ip = "setup:" + (req.socket.remoteAddress || "unknown"),
+        now = Date.now();
+      const recent = (counters.get(ip) || []).filter(
+        (at) => now - at < 3600000,
+      );
+      if (recent.length >= 60)
+        return reply(429, { error: "too_many_requests" });
+      counters.set(ip, [...recent, now]);
+      let size = 0;
+      const chunks = [];
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > 8000) return reply(413, { error: "body_too_large" });
+        chunks.push(chunk);
+      }
+      const upstream = await fetch(`${api}/v1/public/setup-requests`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "idempotency-key": req.headers["idempotency-key"] || "",
+          "x-public-booking-token": bookingToken,
+        },
+        body: Buffer.concat(chunks),
+        signal: AbortSignal.timeout(8000),
+      });
+      return send(
+        res,
+        upstream.status,
+        await upstream.text(),
+        "application/json; charset=utf-8",
+        { "cache-control": "no-store" },
+      );
+    }
     const site = await getSite();
     if (req.method === "GET" && url.pathname === "/robots.txt")
       return send(

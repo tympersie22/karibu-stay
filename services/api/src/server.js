@@ -8,6 +8,7 @@ import { settlement, originalAmount } from "./money.js";
 import { createChannelPayments } from "./channel-payments.js";
 import { createChannelSync } from "./channel-sync.js";
 import { createChannels } from "./channels.js";
+import { createSetupRequests } from "./setup-requests.js";
 
 if (
   !process.env.DATABASE_URL ||
@@ -260,6 +261,16 @@ const channelSync = createChannelSync({
   assert,
   ApiError,
 });
+const setupRequests = createSetupRequests({
+  tx,
+  send,
+  json,
+  text,
+  id,
+  choice,
+  assert,
+  ApiError,
+});
 async function handle(req, res) {
   const origin = req.headers.origin;
   if (origin) {
@@ -286,6 +297,7 @@ async function handle(req, res) {
   }
   if (!url.pathname.startsWith("/v1/")) throw new ApiError(404, "not_found");
   if (url.pathname.startsWith("/v1/public/")) {
+    if ((await setupRequests(req, res, url)) !== false) return;
     const handled = await hotel.handlePublic(req, res, url);
     if (handled !== false) return;
     throw new ApiError(404, "not_found");
@@ -755,8 +767,16 @@ const server = http.createServer((req, res) => {
   });
 });
 server.listen(Number(process.env.PORT || 3000), "0.0.0.0");
+const expireSetupRequests = () =>
+  pool
+    .query("DELETE FROM setup_requests WHERE expires_at < now()")
+    .catch(() => console.error("setup_request_retention_failed"));
+void expireSetupRequests();
+const setupRetention = setInterval(expireSetupRequests, 60 * 60 * 1000);
+setupRetention.unref();
 if (process.env.CHANNEL_WORKER_ENABLED === "true") channelSync.start();
 const shutdown = async () => {
+  clearInterval(setupRetention);
   server.close();
   await channelSync.stop();
   await pool.end();
