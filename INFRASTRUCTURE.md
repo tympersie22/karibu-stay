@@ -11,7 +11,7 @@
 
 The staff and API currently use the Clerk development instance so the synthetic owner can complete hosted verification. Clerk rejected `railway.app` as a production application domain. A domain controlled by the operator is required before cloning/configuring the Clerk production instance.
 
-Railway PITR was enabled on the production PostgreSQL service on 20 October. Its private archive bucket is wired, the initial full pgBackRest backup completed successfully in 24.6 seconds, and WAL archive pushes are succeeding. The independent verified logical backup remains active as the portable layer. Native volume-snapshot schedules and independent failure notifications have not been confirmed. The workspace remains on Hobby, so project usage must continue to be monitored against the authorized US$50/month ceiling.
+Railway PITR was enabled on the production PostgreSQL service on 20 October. Its private archive bucket is wired, the initial full pgBackRest backup completed successfully in 24.6 seconds, and WAL archive pushes are succeeding. The independent verified logical backup remains active as the portable layer. Railway rejected daily/weekly volume-snapshot scheduling because the workspace is on Hobby and snapshots require Pro; no snapshot schedule or extra charge was created. Independent failure notifications still need configuration. Project usage must continue to be monitored against the authorized US$50/month ceiling.
 
 No real hotel has been enrolled and no real guest or payment data is authorized. The Quiet Stay must remain visibly fictional until an authorized operator approves data hosting, retention, privacy, payment and fiscal arrangements.
 
@@ -63,14 +63,14 @@ The GitHub validation workflow runs Expo typechecking/lint/tests, API integratio
 
 The `services/backup` image takes a custom-format `pg_dump`, validates its catalog, restores it into a new temporary PostgreSQL cluster inside the isolated cron container, checks the migration ledger and required application tables, and only then uploads it to private S3-compatible storage. The temporary cluster listens only on its private Unix socket and is deleted when the job exits. CI exercises the same dump-and-restore path against a migrated PostgreSQL service. This proves logical restorability without writing to production.
 
-This is the portable logical-backup layer. PITR is active with four retained full backup cycles and daily differential backups managed by Railway's pgBackRest configuration. Native volume snapshots, a documented retention decision for logical dumps and independent failure notifications still need to be confirmed for a real hotel. Railway's volume snapshots alone cannot recover from deletion of the original project or volume, while the current logical-backup bucket is still inside the same Railway project.
+This is the portable logical-backup layer. PITR is active with four retained full backup cycles and daily differential backups managed by Railway's pgBackRest configuration. Native volume snapshots require a Pro upgrade; a documented retention decision for logical dumps and independent failure notifications still need approval for a real hotel. Railway's volume snapshots alone cannot recover from deletion of the original project or volume, while the current logical-backup bucket is still inside the same Railway project.
 
 ## Activation sequence
 
 1. Create an authorized development test identity, assign only a synthetic property, and test complete Clerk sign-in and hotel workflows on both deployed APIs.
 2. Establish a project-specific US$50/month forecast and alert. Railway's CLI usage limit is workspace-wide and would affect unrelated projects, so a workspace hard cap is not a safe substitute.
 3. Create a separate Clerk production instance, require MFA for privileged roles, validate all staff-access flows and build a gated production promotion path.
-4. Choose an approved data location, confirm native volume snapshots and independent alerts, and approve the logical-backup retention policy. PITR and the automated clean logical restore drill are active.
+4. Choose an approved data location, decide whether to upgrade to Pro for native volume snapshots, configure independent alerts, and approve the logical-backup retention policy. PITR and the automated clean logical restore drill are active.
 5. Obtain an authorized pilot operator and Mainland/Zanzibar privacy/fiscal review, then run full native iOS/Android, accessibility and reconciliation tests before recording real stays.
 
 Reference: [Railway IaC](https://docs.railway.com/infrastructure-as-code), [Postgres backup and restore](https://docs.railway.com/guides/postgres-backups-restores), [environment isolation](https://docs.railway.com/environments), [private buckets](https://docs.railway.com/storage-buckets), and [Railway pricing](https://docs.railway.com/pricing/plans).
